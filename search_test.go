@@ -51,3 +51,63 @@ func TestNormalizeIngredients(t *testing.T) {
 		t.Errorf("入力が変化しました: got %q, want %q", names, original)
 	}
 }
+
+func TestCompareIngredients(t *testing.T) {
+	tests := []struct {
+		name        string
+		owned       map[string]struct{}
+		required    map[string]struct{}
+		wantMatched []string
+		wantMissing []string
+	}{
+		{
+			name:        "T05-1_T06-1_T10-1/分類と不要な所持食材の除外",
+			owned:       map[string]struct{}{"egg": {}, "milk": {}, "tomato": {}},
+			required:    map[string]struct{}{"sugar": {}, "milk": {}, "egg": {}},
+			wantMatched: []string{"egg", "milk"},
+			wantMissing: []string{"sugar"},
+		},
+		{
+			name:        "T06-2_T11-1/全件一致",
+			owned:       map[string]struct{}{"egg": {}, "onion": {}},
+			required:    map[string]struct{}{"egg": {}},
+			wantMatched: []string{"egg"},
+			wantMissing: []string{},
+		},
+		{
+			name:        "T05-2_T11-2/一致なし",
+			owned:       map[string]struct{}{"egg": {}},
+			required:    map[string]struct{}{"eggplant": {}},
+			wantMatched: []string{},
+			wantMissing: []string{"eggplant"},
+		},
+		{
+			name:        "T10-2/両方の一覧を昇順にする",
+			owned:       map[string]struct{}{"onion": {}, "egg": {}, "milk": {}},
+			required:    map[string]struct{}{"onion": {}, "egg": {}, "milk": {}, "sugar": {}, "rice": {}},
+			wantMatched: []string{"egg", "milk", "onion"},
+			wantMissing: []string{"rice", "sugar"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ownedBefore := maps.Clone(tt.owned)
+			requiredBefore := maps.Clone(tt.required)
+
+			matched, missing := compareIngredients(tt.owned, tt.required)
+			if matched == nil || !slices.Equal(matched, tt.wantMatched) {
+				t.Errorf("matched = %#v, want %#v", matched, tt.wantMatched)
+			}
+			if missing == nil || !slices.Equal(missing, tt.wantMissing) {
+				t.Errorf("missing = %#v, want %#v", missing, tt.wantMissing)
+			}
+			if !maps.Equal(tt.owned, ownedBefore) {
+				t.Errorf("所持食材が変化しました: got %v, want %v", tt.owned, ownedBefore)
+			}
+			if !maps.Equal(tt.required, requiredBefore) {
+				t.Errorf("必要食材が変化しました: got %v, want %v", tt.required, requiredBefore)
+			}
+		})
+	}
+}

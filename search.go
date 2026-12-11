@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // ingredientSingularForms は複数形の食材名と対応する単数形の一覧です。
 var ingredientSingularForms = map[string]string{
@@ -31,4 +34,22 @@ func normalizeIngredients(names []string) map[string]struct{} {
 		ingredients[normalizeIngredient(name)] = struct{}{}
 	}
 	return ingredients
+}
+
+// compareIngredients は必要食材を一致食材と不足食材に分け、昇順で返します。
+func compareIngredients(owned, required map[string]struct{}) (matched, missing []string) {
+	matched = []string{}
+	missing = []string{}
+
+	for name := range required {
+		if _, ok := owned[name]; ok {
+			matched = append(matched, name)
+		} else {
+			missing = append(missing, name)
+		}
+	}
+
+	sort.Strings(matched)
+	sort.Strings(missing)
+	return matched, missing
 }
