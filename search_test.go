@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"maps"
+	"slices"
+	"testing"
+)
 
 func TestNormalizeIngredient(t *testing.T) {
 	tests := []struct {
@@ -30,5 +34,20 @@ func TestNormalizeIngredient(t *testing.T) {
 				t.Errorf("normalizeIngredient(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestNormalizeIngredients(t *testing.T) {
+	// T04-1: 表記ゆれと同じ名前の重複をまとめる。
+	names := []string{"Egg", "eggs", "onion", "onion"}
+	original := slices.Clone(names)
+	want := map[string]struct{}{"egg": {}, "onion": {}}
+
+	got := normalizeIngredients(names)
+	if !maps.Equal(got, want) {
+		t.Errorf("normalizeIngredients(%q) = %v, want %v", original, got, want)
+	}
+	if !slices.Equal(names, original) {
+		t.Errorf("入力が変化しました: got %q, want %q", names, original)
 	}
 }

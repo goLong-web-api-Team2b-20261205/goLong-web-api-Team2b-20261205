@@ -23,3 +23,12 @@ func normalizeIngredient(name string) string {
 	}
 	return name
 }
+
+// normalizeIngredients は食材名を正規化し、重複のない集合を返します。
+func normalizeIngredients(names []string) map[string]struct{} {
+	ingredients := make(map[string]struct{})
+	for _, name := range names {
+		ingredients[normalizeIngredient(name)] = struct{}{}
+	}
+	return ingredients
+}
