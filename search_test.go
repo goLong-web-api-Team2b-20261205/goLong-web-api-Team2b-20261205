@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"testing"
 )
@@ -107,6 +108,32 @@ func TestCompareIngredients(t *testing.T) {
 			}
 			if !maps.Equal(tt.required, requiredBefore) {
 				t.Errorf("必要食材が変化しました: got %v, want %v", tt.required, requiredBefore)
+			}
+		})
+	}
+}
+
+func TestCalculateIngredientUsageRate(t *testing.T) {
+	const tolerance = 1e-9
+	tests := []struct {
+		name         string
+		matchedCount int
+		ownedCount   int
+		want         float64
+	}{
+		{name: "3_of_4", matchedCount: 3, ownedCount: 4, want: 75},
+		{name: "2_of_3", matchedCount: 2, ownedCount: 3, want: 200.0 / 3},
+		{name: "1_of_1", matchedCount: 1, ownedCount: 1, want: 100},
+		{name: "0_of_1", matchedCount: 0, ownedCount: 1, want: 0},
+		{name: "0_of_4", matchedCount: 0, ownedCount: 4, want: 0},
+		{name: "3_of_3", matchedCount: 3, ownedCount: 3, want: 100},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := calculateIngredientUsageRate(tt.matchedCount, tt.ownedCount)
+			if !(math.Abs(got-tt.want) <= tolerance) {
+				t.Errorf("calculateIngredientUsageRate(%d, %d) = %v, want %v", tt.matchedCount, tt.ownedCount, got, tt.want)
 			}
 		})
 	}

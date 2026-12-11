@@ -53,3 +53,9 @@ func compareIngredients(owned, required map[string]struct{}) (matched, missing [
 	sort.Strings(missing)
 	return matched, missing
 }
+
+// calculateIngredientUsageRate は一致した食材の種類数を所持食材の種類数で割り、百分率を返します。
+// 呼び出し側は ownedCount が1以上であることを保証します。
+func calculateIngredientUsageRate(matchedCount int, ownedCount int) float64 {
+	return float64(matchedCount) / float64(ownedCount) * 100
+}
