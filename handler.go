@@ -24,6 +24,9 @@ func recipeRoutes(recipes []Recipe) http.Handler {
 	mux.HandleFunc("/api/v1/recipes", func(w http.ResponseWriter, r *http.Request) {
 		listRecipes(w, r, recipes)
 	})
+	mux.HandleFunc("/api/v1/recipes/{id}", func(w http.ResponseWriter, r *http.Request) {
+		showRecipe(w, r, recipes)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "エンドポイントが見つかりません")
 	})
@@ -54,6 +57,22 @@ func listRecipes(w http.ResponseWriter, r *http.Request, recipes []Recipe) {
 	}
 
 	writeJSON(w, http.StatusOK, recipeListResponse{Data: cards, Meta: meta})
+}
+
+func showRecipe(w http.ResponseWriter, r *http.Request, recipes []Recipe) {
+	if !requireGet(w, r) {
+		return
+	}
+
+	id := r.PathValue("id")
+	for _, recipe := range recipes {
+		if recipe.ID == id {
+			writeJSON(w, http.StatusOK, recipe)
+			return
+		}
+	}
+
+	writeError(w, http.StatusNotFound, "レシピが見つかりません")
 }
 
 func requireGet(w http.ResponseWriter, r *http.Request) bool {
