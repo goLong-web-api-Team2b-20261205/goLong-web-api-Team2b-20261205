@@ -98,3 +98,17 @@ func searchRecipes(recipes []Recipe, ingredients []string) []SearchResult {
 
 	return results
 }
+
+// filterRecipes は両方の条件を満たす結果を元の順序のまま新しいスライスに集めます。
+func filterRecipes(results []SearchResult, maxMissing *int, minIngredientUsageRate float64) []SearchResult {
+	filtered := []SearchResult{}
+	for _, result := range results {
+		if maxMissing != nil && len(result.MissingIngredients) > *maxMissing {
+			continue
+		}
+		if result.IngredientUsageRate >= minIngredientUsageRate {
+			filtered = append(filtered, result)
+		}
+	}
+	return filtered
+}

@@ -255,3 +255,66 @@ func TestSearchResultJSON(t *testing.T) {
 		t.Errorf("検索結果のJSON = %s, want %v", data, want)
 	}
 }
+
+func searchResultFixtures() []SearchResult {
+	return []SearchResult{
+		{ID: "A", Name: "Soup", IngredientUsageRate: 100, MissingIngredients: []string{"salt", "rice"}},
+		{ID: "B", MatchedIngredients: []string{"egg"}, IngredientUsageRate: 75},
+		{ID: "C", IngredientUsageRate: 75, MissingIngredients: []string{"salt"}},
+		{ID: "D", IngredientUsageRate: 100, MissingIngredients: []string{"salt"}},
+		{ID: "E", IngredientUsageRate: 75},
+		{ID: "F", IngredientUsageRate: 50, MissingIngredients: []string{"salt", "rice", "milk"}},
+	}
+}
+
+func resultIDs(results []SearchResult) []string {
+	ids := make([]string, 0, len(results))
+	for _, result := range results {
+		ids = append(ids, result.ID)
+	}
+	return ids
+}
+
+func TestFilterRecipes(t *testing.T) {
+	zero, one, two := 0, 1, 2
+	basic := searchResultFixtures()
+	fractional := []SearchResult{{ID: "fraction", IngredientUsageRate: 200.0 / 3}}
+	for _, tc := range []struct {
+		name  string
+		input []SearchResult
+		max   *int
+		min   float64
+		ids   []string
+	}{
+		{"default", basic, nil, 0, []string{"A", "B", "C", "D", "E", "F"}},
+		{"missing", basic, &one, 0, []string{"B", "C", "D", "E"}},
+		{"rate", basic, nil, 80, []string{"A", "D"}},
+		{"both", basic, &one, 80, []string{"D"}},
+		{"zero_missing", basic, &zero, 0, []string{"B", "E"}},
+		{"inclusive_missing", basic, &two, 0, []string{"A", "B", "C", "D", "E"}},
+		{"inclusive_rate", basic, nil, 75, []string{"A", "B", "C", "D", "E"}},
+		{"66.6", fractional, nil, 66.6, []string{"fraction"}},
+		{"66.7", fractional, nil, 66.7, []string{}},
+		{"67", fractional, nil, 67, []string{}},
+		{"no_match", basic, &zero, 100, []string{}},
+		{"empty", []SearchResult{}, nil, 0, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, err := json.Marshal(tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := filterRecipes(tc.input, tc.max, tc.min)
+			if got == nil || !slices.Equal(resultIDs(got), tc.ids) {
+				t.Errorf("結果 = %#v、期待ID = %v", got, tc.ids)
+			}
+			after, err := json.Marshal(tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(before) != string(after) {
+				t.Error("入力が変更されました")
+			}
+		})
+	}
+}
