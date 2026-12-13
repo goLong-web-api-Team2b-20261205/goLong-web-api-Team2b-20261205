@@ -318,3 +318,50 @@ func TestFilterRecipes(t *testing.T) {
 		})
 	}
 }
+
+func TestSortRecipes(t *testing.T) {
+	basic := searchResultFixtures()
+	fractional := []SearchResult{{ID: "A", IngredientUsageRate: 66.66}, {ID: "B", IngredientUsageRate: 66.67}}
+	lexical := []SearchResult{{ID: "2"}, {ID: "10"}}
+	type testCase struct {
+		name, order string
+		input       []SearchResult
+		ids         []string
+	}
+	cases := []testCase{
+		{"all_by_rate", "usageRate", basic, []string{"D", "A", "B", "E", "C", "F"}},
+		{"rate_tie", "usageRate", []SearchResult{basic[0], basic[3]}, []string{"D", "A"}},
+		{"rate_id_tie", "usageRate", []SearchResult{basic[4], basic[1]}, []string{"B", "E"}},
+		{"all_by_missing", "missingCount", basic, []string{"B", "E", "D", "C", "A", "F"}},
+		{"missing_tie", "missingCount", []SearchResult{basic[2], basic[3]}, []string{"D", "C"}},
+		{"missing_id_tie", "missingCount", []SearchResult{basic[4], basic[1]}, []string{"B", "E"}},
+	}
+	for _, order := range []string{"usageRate", "missingCount"} {
+		cases = append(cases,
+			testCase{"fraction/" + order, order, fractional, []string{"B", "A"}},
+			testCase{"empty/" + order, order, []SearchResult{}, []string{}},
+			testCase{"single/" + order, order, basic[:1], []string{"A"}},
+			testCase{"lexical/" + order, order, lexical, []string{"10", "2"}},
+		)
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := slices.Clone(tc.input)
+			before := make(map[string]SearchResult)
+			for _, item := range got {
+				item.MatchedIngredients = slices.Clone(item.MatchedIngredients)
+				item.MissingIngredients = slices.Clone(item.MissingIngredients)
+				before[item.ID] = item
+			}
+			sortRecipes(got, tc.order)
+			if !slices.Equal(resultIDs(got), tc.ids) {
+				t.Errorf("ID順序 = %v、期待値 = %v", resultIDs(got), tc.ids)
+			}
+			for _, item := range got {
+				if !reflect.DeepEqual(item, before[item.ID]) {
+					t.Errorf("結果が変更されました: %v", item.ID)
+				}
+			}
+		})
+	}
+}
