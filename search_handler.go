@@ -103,10 +103,18 @@ func parseMinIngredientUsageRate(values []string) (float64, error) {
 		return 0, errors.New("食材活用率は1つだけ指定してください。")
 	}
 	invalidRate := errors.New("食材活用率は0〜100の数値で指定してください。")
-	if !usageRateDecimal.MatchString(values[0]) {
+	value := values[0]
+	if !usageRateDecimal.MatchString(value) {
 		return 0, invalidRate
 	}
-	rate, err := strconv.ParseFloat(values[0], 64)
+	// float64 では 100 をわずかに超えた値が 100 に丸められるため、先に10進表記を確認します。
+	whole, fraction, _ := strings.Cut(value, ".")
+	whole = strings.TrimLeft(whole, "0")
+	if len(whole) > 3 || (len(whole) == 3 && whole > "100") ||
+		(whole == "100" && strings.Trim(fraction, "0") != "") {
+		return 0, invalidRate
+	}
+	rate, err := strconv.ParseFloat(value, 64)
 	if err != nil || math.IsNaN(rate) || math.IsInf(rate, 0) || rate < 0 || rate > 100 {
 		return 0, invalidRate
 	}

@@ -131,6 +131,11 @@ func TestParseMinIngredientUsageRate(t *testing.T) {
 		{[]string{"50.5"}, 50.5, ""},
 		{[]string{"99.99"}, 99.99, ""},
 		{[]string{"100"}, 100, ""},
+		{[]string{"100.000"}, 100, ""},
+		{[]string{"000100.000"}, 100, ""},
+		{[]string{"99.99999999999999999"}, 100, ""},
+		{[]string{"100.00000000000000001"}, 0, rateInvalid},
+		{[]string{"000100.00000000000000001"}, 0, rateInvalid},
 		{[]string{"01"}, 1, ""},
 		{[]string{"1.0"}, 1, ""},
 		{[]string{"1", "2"}, 0, rateRepeated},
@@ -235,7 +240,6 @@ func TestSearchAPI(t *testing.T) {
 		emptyRecipes bool
 	}{
 		{"default", searchQuery, []string{"10002", "10001", "10003", "10004"}, pageMeta{1, 20, 4, 1}, false},
-		{"duplicates", "ingredients=Egg&ingredients=eggs&ingredients=tomato&ingredients=onion", []string{"10002", "10001", "10003", "10004"}, pageMeta{1, 20, 4, 1}, false},
 		{"max", searchQuery + "&maxMissing=1", []string{"10002", "10001", "10004"}, pageMeta{1, 20, 3, 1}, false},
 		{"min", searchQuery + "&minIngredientUsageRate=50", []string{"10002", "10001", "10003"}, pageMeta{1, 20, 3, 1}, false},
 		{"both", searchQuery + "&maxMissing=1&minIngredientUsageRate=50", []string{"10002", "10001"}, pageMeta{1, 20, 2, 1}, false},
@@ -243,7 +247,6 @@ func TestSearchAPI(t *testing.T) {
 		{"page1", searchQuery + "&limit=2&page=1", []string{"10002", "10001"}, pageMeta{1, 2, 4, 2}, false},
 		{"page2", searchQuery + "&limit=2&page=2", []string{"10003", "10004"}, pageMeta{2, 2, 4, 2}, false},
 		{"filter_then_page", searchQuery + "&maxMissing=1&limit=2&page=2", []string{"10004"}, pageMeta{2, 2, 3, 2}, false},
-		{"unknown_key", searchQuery + "&color=red", []string{"10002", "10001", "10003", "10004"}, pageMeta{1, 20, 4, 1}, false},
 		{"no_matches", "ingredients=unknown-food", []string{}, pageMeta{1, 20, 0, 0}, false},
 		{"no_filtered_matches", searchQuery + "&minIngredientUsageRate=100", []string{}, pageMeta{1, 20, 0, 0}, false},
 		{"out_of_range", searchQuery + "&limit=2&page=3", []string{}, pageMeta{3, 2, 4, 2}, false},
@@ -264,6 +267,34 @@ func TestSearchAPI(t *testing.T) {
 			}
 			if got.Data == nil || !slices.Equal(resultIDs(got.Data), tc.ids) || got.Meta != tc.meta {
 				t.Errorf("結果 = %s、期待ID = %v、期待meta = %+v", w.Body, tc.ids, tc.meta)
+			}
+		})
+	}
+}
+
+func TestSearchAPIEquivalentQueries(t *testing.T) {
+	handler := recipeRoutes(searchRecipeFixtures())
+	readResponse := func(t *testing.T, query string) map[string]any {
+		t.Helper()
+		w := callSearch(handler, http.MethodGet, query)
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" {
+			t.Fatalf("status = %d, headers = %v, body = %s", w.Code, w.Header(), w.Body)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+
+	want := readResponse(t, searchQuery)
+	for _, tc := range []struct{ name, query string }{
+		{"T21-04/duplicates", "ingredients=Egg&ingredients=eggs&ingredients=tomato&ingredients=onion"},
+		{"T21-11/unknown_key", searchQuery + "&color=red"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := readResponse(t, tc.query); !reflect.DeepEqual(got, want) {
+				t.Errorf("検索応答 = %v、基本クエリの応答 = %v", got, want)
 			}
 		})
 	}
@@ -338,6 +369,7 @@ func TestSearchAPIErrors(t *testing.T) {
 		{"GET", "ingredients=", ingredientEmpty, 400},
 		{"GET", searchQuery + "&maxMissing=-1", missingInvalid, 400},
 		{"GET", searchQuery + "&minIngredientUsageRate=150", rateInvalid, 400},
+		{"GET", searchQuery + "&minIngredientUsageRate=100.00000000000000001", rateInvalid, 400},
 		{"GET", searchQuery + "&sort=unknown", sortInvalid, 400},
 		{"GET", searchQuery + "&page=0", pageInvalid, 400},
 		{"GET", "ingredients=%ZZ", queryError, 400},
