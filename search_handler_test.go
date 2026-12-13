@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"slices"
@@ -197,5 +200,192 @@ func TestParseSearchRequest(t *testing.T) {
 			_, err := parseSearchRequest(tc.query)
 			checkSearchError(t, err, tc.err)
 		})
+	}
+}
+
+func searchRecipeFixtures() []Recipe {
+	recipes := []Recipe{
+		{ID: "10001", Name: "オムレツ", Ingredients: []string{"egg", "tomato", "butter"}},
+		{ID: "10002", Name: "サラダ", Ingredients: []string{"tomato", "onion"}},
+		{ID: "10003", Name: "野菜スープ", Ingredients: []string{"tomato", "onion", "carrot", "salt"}},
+		{ID: "10004", Name: "卵サンド", Ingredients: []string{"egg", "bread"}},
+		{ID: "10005", Name: "ステーキ", Ingredients: []string{"beef", "salt"}},
+	}
+	for i := range recipes {
+		recipes[i].Category = "Main"
+		recipes[i].Country = "Japan"
+		recipes[i].ImageURL = "https://example.com/" + recipes[i].ID
+	}
+	return recipes
+}
+
+func callSearch(handler http.Handler, method, query string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/api/v1/recipes/search", nil)
+	req.URL.RawQuery = query
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	return w
+}
+
+func TestSearchAPI(t *testing.T) {
+	for _, tc := range []struct {
+		name, query  string
+		ids          []string
+		meta         pageMeta
+		emptyRecipes bool
+	}{
+		{"default", searchQuery, []string{"10002", "10001", "10003", "10004"}, pageMeta{1, 20, 4, 1}, false},
+		{"duplicates", "ingredients=Egg&ingredients=eggs&ingredients=tomato&ingredients=onion", []string{"10002", "10001", "10003", "10004"}, pageMeta{1, 20, 4, 1}, false},
+		{"max", searchQuery + "&maxMissing=1", []string{"10002", "10001", "10004"}, pageMeta{1, 20, 3, 1}, false},
+		{"min", searchQuery + "&minIngredientUsageRate=50", []string{"10002", "10001", "10003"}, pageMeta{1, 20, 3, 1}, false},
+		{"both", searchQuery + "&maxMissing=1&minIngredientUsageRate=50", []string{"10002", "10001"}, pageMeta{1, 20, 2, 1}, false},
+		{"sort", searchQuery + "&sort=missingCount", []string{"10002", "10001", "10004", "10003"}, pageMeta{1, 20, 4, 1}, false},
+		{"page1", searchQuery + "&limit=2&page=1", []string{"10002", "10001"}, pageMeta{1, 2, 4, 2}, false},
+		{"page2", searchQuery + "&limit=2&page=2", []string{"10003", "10004"}, pageMeta{2, 2, 4, 2}, false},
+		{"filter_then_page", searchQuery + "&maxMissing=1&limit=2&page=2", []string{"10004"}, pageMeta{2, 2, 3, 2}, false},
+		{"unknown_key", searchQuery + "&color=red", []string{"10002", "10001", "10003", "10004"}, pageMeta{1, 20, 4, 1}, false},
+		{"no_matches", "ingredients=unknown-food", []string{}, pageMeta{1, 20, 0, 0}, false},
+		{"no_filtered_matches", searchQuery + "&minIngredientUsageRate=100", []string{}, pageMeta{1, 20, 0, 0}, false},
+		{"out_of_range", searchQuery + "&limit=2&page=3", []string{}, pageMeta{3, 2, 4, 2}, false},
+		{"empty_recipes", searchQuery, []string{}, pageMeta{1, 20, 0, 0}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recipes := searchRecipeFixtures()
+			if tc.emptyRecipes {
+				recipes = nil
+			}
+			w := callSearch(recipeRoutes(recipes), http.MethodGet, tc.query)
+			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" {
+				t.Fatalf("status = %d, headers = %v, body = %s", w.Code, w.Header(), w.Body)
+			}
+			var got searchResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Data == nil || !slices.Equal(resultIDs(got.Data), tc.ids) || got.Meta != tc.meta {
+				t.Errorf("結果 = %s、期待ID = %v、期待meta = %+v", w.Body, tc.ids, tc.meta)
+			}
+		})
+	}
+}
+
+func TestSearchAPIJSON(t *testing.T) {
+	recipes := searchRecipeFixtures()
+	before, err := json.Marshal(recipes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := callSearch(recipeRoutes(recipes), http.MethodGet, searchQuery)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	rows, ok := got["data"].([]any)
+	if !ok || len(rows) != 4 || len(got) != 2 {
+		t.Fatalf("検索応答の構造 = %s", w.Body)
+	}
+	wantMeta := map[string]any{"page": float64(1), "limit": float64(20), "total": float64(4), "totalPages": float64(1)}
+	if !reflect.DeepEqual(got["meta"], wantMeta) {
+		t.Errorf("meta = %v", got["meta"])
+	}
+	want := []struct {
+		recipe           Recipe
+		matched, missing []any
+		rate             float64
+	}{
+		{recipes[1], []any{"onion", "tomato"}, []any{}, 200.0 / 3},
+		{recipes[0], []any{"egg", "tomato"}, []any{"butter"}, 200.0 / 3},
+		{recipes[2], []any{"onion", "tomato"}, []any{"carrot", "salt"}, 200.0 / 3},
+		{recipes[3], []any{"egg"}, []any{"bread"}, 100.0 / 3},
+	}
+	for i, value := range rows {
+		row, ok := value.(map[string]any)
+		if !ok {
+			t.Fatalf("data[%d] = %v", i, value)
+		}
+		rate, ok := row["ingredientUsageRate"].(float64)
+		if !ok || !(math.Abs(rate-want[i].rate) <= 1e-9) {
+			t.Errorf("data[%d] の活用率 = %v", i, row["ingredientUsageRate"])
+		}
+		delete(row, "ingredientUsageRate")
+		recipe := want[i].recipe
+		wantRow := map[string]any{
+			"id": recipe.ID, "name": recipe.Name, "category": recipe.Category, "country": recipe.Country, "imageUrl": recipe.ImageURL,
+			"matchedIngredients": want[i].matched, "missingIngredients": want[i].missing,
+		}
+		if !reflect.DeepEqual(row, wantRow) {
+			t.Errorf("data[%d] = %v、期待値 = %v", i, row, wantRow)
+		}
+	}
+	after, err := json.Marshal(recipes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Error("検索によってレシピを変更しました")
+	}
+}
+
+func TestSearchAPIErrors(t *testing.T) {
+	for _, tc := range []struct {
+		method, query, message string
+		status                 int
+	}{
+		{"GET", "", ingredientRequired, 400},
+		{"GET", "ingredients=", ingredientEmpty, 400},
+		{"GET", searchQuery + "&maxMissing=-1", missingInvalid, 400},
+		{"GET", searchQuery + "&minIngredientUsageRate=150", rateInvalid, 400},
+		{"GET", searchQuery + "&sort=unknown", sortInvalid, 400},
+		{"GET", searchQuery + "&page=0", pageInvalid, 400},
+		{"GET", "ingredients=%ZZ", queryError, 400},
+		{"POST", searchQuery, "GET を使用してください", 405},
+		{"POST", "ingredients=%ZZ", "GET を使用してください", 405},
+		{"GET", searchQuery + "&maxMissing=-1&minIngredientUsageRate=150", missingInvalid, 400},
+	} {
+		t.Run(tc.method+"/"+tc.query, func(t *testing.T) {
+			w := callSearch(recipeRoutes(searchRecipeFixtures()), tc.method, tc.query)
+			if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" {
+				t.Fatalf("status = %d, headers = %v, body = %s", w.Code, w.Header(), w.Body)
+			}
+			if tc.status == 405 && w.Header().Get("Allow") != "GET" {
+				t.Errorf("Allow = %q", w.Header().Get("Allow"))
+			}
+			var got map[string]string
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got["error"] != tc.message {
+				t.Errorf("エラー応答 = %s、期待値 = %q", w.Body, tc.message)
+			}
+		})
+	}
+}
+
+func TestRecipeListWithSearchRoute(t *testing.T) {
+	recipes := searchRecipeFixtures()
+	w := httptest.NewRecorder()
+	recipeRoutes(recipes).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/recipes", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	var got struct {
+		Data []map[string]string `json:"data"`
+		Meta pageMeta            `json:"meta"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Data) != 5 || got.Meta != (pageMeta{1, 20, 5, 1}) {
+		t.Fatalf("一覧 = %s", w.Body)
+	}
+	for i, row := range got.Data {
+		r := recipes[i]
+		want := map[string]string{"id": r.ID, "name": r.Name, "category": r.Category, "country": r.Country, "imageUrl": r.ImageURL}
+		if !reflect.DeepEqual(row, want) {
+			t.Errorf("一覧[%d] = %v、期待値 = %v", i, row, want)
+		}
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"math"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -110,4 +111,26 @@ func parseMinIngredientUsageRate(values []string) (float64, error) {
 		return 0, invalidRate
 	}
 	return rate, nil
+}
+
+type searchResponse struct {
+	Data []SearchResult `json:"data"`
+	Meta pageMeta       `json:"meta"`
+}
+
+func handleSearch(w http.ResponseWriter, r *http.Request, recipes []Recipe) {
+	if !requireGet(w, r) {
+		return
+	}
+	request, err := parseSearchRequest(r.URL.RawQuery)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	results := searchRecipes(recipes, request.ingredients)
+	filtered := filterRecipes(results, request.maxMissing, request.minIngredientUsageRate)
+	sortRecipes(filtered, request.sort)
+	data, meta := paginate(filtered, request.pagination)
+	writeJSON(w, http.StatusOK, searchResponse{Data: data, Meta: meta})
 }
