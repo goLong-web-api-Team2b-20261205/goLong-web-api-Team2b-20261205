@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cmp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -97,4 +99,37 @@ func searchRecipes(recipes []Recipe, ingredients []string) []SearchResult {
 	}
 
 	return results
+}
+
+// filterRecipes は両方の条件を満たす結果を元の順序のまま新しいスライスに集めます。
+func filterRecipes(results []SearchResult, maxMissing *int, minIngredientUsageRate float64) []SearchResult {
+	filtered := []SearchResult{}
+	for _, result := range results {
+		if maxMissing != nil && len(result.MissingIngredients) > *maxMissing {
+			continue
+		}
+		if result.IngredientUsageRate >= minIngredientUsageRate {
+			filtered = append(filtered, result)
+		}
+	}
+	return filtered
+}
+
+// sortRecipes は絞り込み済みの結果スライスをその場で並べ替えます。
+func sortRecipes(results []SearchResult, sortBy string) {
+	slices.SortFunc(results, func(a, b SearchResult) int {
+		rateOrder := cmp.Compare(b.IngredientUsageRate, a.IngredientUsageRate)
+		missingOrder := cmp.Compare(len(a.MissingIngredients), len(b.MissingIngredients))
+		first, second := rateOrder, missingOrder
+		if sortBy == sortByMissingCount {
+			first, second = missingOrder, rateOrder
+		}
+		if first != 0 {
+			return first
+		}
+		if second != 0 {
+			return second
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
 }
