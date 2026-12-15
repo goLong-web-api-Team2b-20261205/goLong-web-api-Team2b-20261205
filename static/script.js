@@ -7,6 +7,8 @@ const API_CONFIG = {
 };
 
 const selectedIngredients = [];
+let ingredientLabel;
+let resolveIngredientInput;
 let currentMode = "all"; // "all" または "search"
 let currentPage = 1;
 let totalPages = 1;
@@ -40,12 +42,13 @@ function renderChips() {
   selectedIngredients.forEach((name, index) => {
     const chip = document.createElement("span");
     chip.className = "chip";
-    chip.append(document.createTextNode(name));
+    const label = ingredientLabel(name);
+    chip.append(document.createTextNode(label));
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.textContent = "\u00d7";
-    removeBtn.setAttribute("aria-label", `Remove ${name}`);
+    removeBtn.setAttribute("aria-label", `${label}を削除`);
     removeBtn.addEventListener("click", () => {
       selectedIngredients.splice(index, 1);
       renderChips();
@@ -59,13 +62,22 @@ function renderChips() {
 
 //注：入力欄や候補ボタン（Egg / onion など）から食材を追加します
 function addIngredient(rawValue) {
-  const name = rawValue.trim();
-  if (!name) return;
-
-  // 単複形や大文字小文字の統一は検索APIに任せます。
-  if (!selectedIngredients.includes(name)) {
-    selectedIngredients.push(name);
+  if (!resolveIngredientInput) return;
+  const resolved = resolveIngredientInput(rawValue);
+  if (resolved.kind === "empty") return;
+  if (resolved.kind === "ambiguous") {
+    const names = resolved.candidates.map((key) => `${ingredientLabel(key)} [${key}]`);
+    showStatus(`食材を特定できません。候補の英語名を入力してください: ${names.join("、")}`, "error");
+    return;
   }
+  if (resolved.kind === "unknownJapanese") {
+    showStatus("辞書にない食材です。英語名で入力してください。", "error");
+    return;
+  }
+  if (!selectedIngredients.includes(resolved.key)) {
+    selectedIngredients.push(resolved.key);
+  }
+  hideStatus();
 
   dom.input.value = "";
   renderChips();
@@ -200,13 +212,13 @@ function renderResults(list) {
 
       const matched = document.createElement("p");
       matched.className = "missing";
-      matched.textContent = `Matched: ${recipe.matchedIngredients.join(", ")}`;
+      matched.textContent = `一致食材: ${recipe.matchedIngredients.map(ingredientLabel).join("、")}`;
 
       const missing = document.createElement("p");
       missing.className = "missing";
       missing.textContent = recipe.missingIngredients.length
-        ? `Missing: ${recipe.missingIngredients.join(", ")}`
-        : "No missing ingredients";
+        ? `不足食材: ${recipe.missingIngredients.map(ingredientLabel).join("、")}`
+        : "不足食材なし";
 
       body.append(matchLine, progress, matched, missing);
     }
@@ -297,7 +309,7 @@ async function runLoad({ mode, page = 1 }) {
 
 dom.addBtn.addEventListener("click", () => addIngredient(dom.input.value));
 dom.input.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
+  if (event.key === "Enter" && !event.isComposing) {
     event.preventDefault();
     addIngredient(dom.input.value);
   }
@@ -335,5 +347,12 @@ dom.nextPageBtn.addEventListener("click", () => {
   }
 });
 
-renderChips();
-runLoad({ mode: "all", page: 1 });
+// 既存のHTMLを変更せず、辞書を初期化してから一覧を表示します。
+import("./recipe-labels.js").then((labels) => {
+  ({ ingredientLabel, resolveIngredientInput } = labels);
+  dom.input.placeholder = "例: 卵、tomato（1品ずつ）";
+  renderChips();
+  runLoad({ mode: "all", page: 1 });
+}).catch(() => {
+  showStatus("食材辞書を読み込めませんでした。ページを再読み込みしてください。", "error");
+});
