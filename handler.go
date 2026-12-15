@@ -21,6 +21,7 @@ type recipeListResponse struct {
 
 func recipeRoutes(recipes []Recipe) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/recipes/stats", recipeStatsHandler(recipes))
 	mux.HandleFunc("/api/v1/recipes/search", func(w http.ResponseWriter, r *http.Request) {
 		handleSearch(w, r, recipes)
 	})

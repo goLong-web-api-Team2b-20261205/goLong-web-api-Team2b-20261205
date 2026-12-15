@@ -33,7 +33,9 @@ func normalizeIngredient(name string) string {
 func normalizeIngredients(names []string) map[string]struct{} {
 	ingredients := make(map[string]struct{})
 	for _, name := range names {
-		ingredients[normalizeIngredient(name)] = struct{}{}
+		if normalized := normalizeIngredient(name); normalized != "" {
+			ingredients[normalized] = struct{}{}
+		}
 	}
 	return ingredients
 }
