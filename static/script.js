@@ -59,15 +59,18 @@ function setupSearchOptions() {
     const label = document.createElement("label");
     label.className = "sort-label";
     input.id = id;
-    input.type = "number";
-    input.min = "0";
+    // 指数表記や小数点の位置も検証できるよう、入力した文字列をそのまま受け取ります。
+    input.type = "text";
+    input.inputMode = input === dom.maxMissing ? "numeric" : "decimal";
+    input.addEventListener("input", () => input.setCustomValidity(""));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) input.blur();
+    });
     input.placeholder = "Any";
     input.className = "ingredient-input";
     label.append(text, document.createElement("br"), input);
     row.append(label);
   }
-  dom.minIngredientUsageRate.max = "100";
-  dom.minIngredientUsageRate.step = "any";
   dom.searchOptions.id = "searchOptions";
   dom.searchOptions.hidden = true;
   dom.searchOptions.append(row);
@@ -357,8 +360,31 @@ async function runLoad(query, page = 1) {
   }
 }
 
+function isValidMaxMissing(value) {
+  if (value === "") return true;
+  if (!/^[+-]?[0-9]+$/.test(value)) return false;
+  // Go の strconv.Atoi と同じく、64ビット環境の int の上限を超える値は拒否します。
+  const count = BigInt(value);
+  return count >= 0n && count <= 9223372036854775807n;
+}
+
+function isValidUsageRate(value) {
+  if (value === "") return true;
+  if (!/^[0-9]+(?:\.[0-9]+)?$/.test(value)) return false;
+  // 100 をわずかに超える小数が丸められないよう、整数部と小数部を別々に確認します。
+  const [whole, fraction = ""] = value.split(".");
+  const integer = Number(whole);
+  return integer < 100 || (integer === 100 && !/[1-9]/.test(fraction));
+}
+
 function searchFromFirstPage(ingredients) {
   if (!ingredients.length) return;
+  dom.maxMissing.setCustomValidity(
+    isValidMaxMissing(dom.maxMissing.value) ? "" : "不足食材数は 3 など、0以上の整数で入力してください。指数表記は使えません。"
+  );
+  dom.minIngredientUsageRate.setCustomValidity(
+    isValidUsageRate(dom.minIngredientUsageRate.value) ? "" : "食材活用率は 50.5 など、0〜100の数値で入力してください。指数表記は使えません。"
+  );
   if (!dom.maxMissing.reportValidity() || !dom.minIngredientUsageRate.reportValidity()) return;
 
   runLoad({
