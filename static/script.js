@@ -9,9 +9,10 @@ const API_CONFIG = {
 const selectedIngredients = [];
 let ingredientLabel;
 let resolveIngredientInput;
-let currentMode = "all"; // "all" または "search"
+// 編集中のチップと、ページ移動で使う送信済みの条件を分けます。
+let submittedQuery = { mode: "all" };
 let currentPage = 1;
-let totalPages = 1;
+let totalPages = 0;
 let loadVersion = 0;
 
 const dom = {
@@ -21,6 +22,10 @@ const dom = {
   chips: document.getElementById("chips"),
   searchBtn: document.getElementById("searchBtn"),
   allBtn: document.getElementById("allBtn"),
+  searchOptions: document.createElement("div"),
+  maxMissing: document.createElement("input"),
+  minIngredientUsageRate: document.createElement("input"),
+  sortSelect: document.getElementById("sortSelect"),
   resultCount: document.getElementById("resultCount"),
   statusBox: document.getElementById("status"),
   results: document.getElementById("results"),
@@ -35,6 +40,48 @@ const dom = {
   modalIngredients: document.getElementById("modalIngredients"),
   modalSteps: document.getElementById("modalSteps"),
 };
+
+// 既存の並べ替え欄を使い、絞り込み欄は検索結果の上に追加します。
+function setupSearchOptions() {
+  dom.sortSelect.replaceChildren(
+    new Option("Highest usage rate", "usageRate"),
+    new Option("Fewest missing ingredients", "missingCount")
+  );
+  dom.sortSelect.labels[0].hidden = true;
+  dom.resultCount.setAttribute("aria-live", "polite");
+
+  const row = document.createElement("div");
+  row.className = "chips";
+  for (const [input, id, text] of [
+    [dom.maxMissing, "maxMissing", "Max missing ingredients"],
+    [dom.minIngredientUsageRate, "minIngredientUsageRate", "Min usage rate (%)"],
+  ]) {
+    const label = document.createElement("label");
+    label.className = "sort-label";
+    input.id = id;
+    input.type = "number";
+    input.min = "0";
+    input.placeholder = "Any";
+    input.className = "ingredient-input";
+    label.append(text, document.createElement("br"), input);
+    row.append(label);
+  }
+  dom.minIngredientUsageRate.max = "100";
+  dom.minIngredientUsageRate.step = "any";
+  dom.searchOptions.id = "searchOptions";
+  dom.searchOptions.hidden = true;
+  dom.searchOptions.append(row);
+  dom.statusBox.before(dom.searchOptions);
+}
+
+// pagination-bar の display: flex が hidden を上書きしないよう、表示時だけ適用します。
+function showPagination(visible) {
+  dom.paginationBar.hidden = !visible;
+  dom.paginationBar.classList.toggle("pagination-bar", visible);
+}
+
+setupSearchOptions();
+showPagination(false);
 
 //注：選択中の食材チップを描画します
 function renderChips() {
@@ -94,7 +141,7 @@ function hideStatus() {
   dom.statusBox.textContent = "";
 }
 
-// #15 の画面からも同じ通信処理に検索条件とページ番号を渡せます。
+// 空欄の絞り込みは省略し、0 は有効な値として送信します。
 async function fetchRecipes({
   mode,
   ingredients = [],
@@ -138,7 +185,7 @@ async function fetchRecipes({
   return response.json();
 }
 
-function renderResults(list) {
+function renderResults(list, mode) {
   dom.results.className = "";
   dom.results.innerHTML = "";
 
@@ -146,7 +193,6 @@ function renderResults(list) {
     dom.results.className = "empty";
     dom.results.innerHTML =
       '<div class="big">🔎</div><strong>No matching recipes found</strong><p>Try adding more ingredients or click "Browse All Recipes".</p>';
-    dom.paginationBar.hidden = true;
     return;
   }
 
@@ -176,7 +222,7 @@ function renderResults(list) {
     const tag = document.createElement("span");
     tag.className = "food-tag";
     tag.textContent =
-      currentMode === "search"
+      mode === "search"
         ? `${recipe.matchedIngredients.length} matched`
         : recipe.category || "Recipe";
     visual.append(tag);
@@ -195,13 +241,13 @@ function renderResults(list) {
 
     body.append(title, meta);
 
-    if (currentMode === "search") {
+    if (mode === "search") {
       const matchLine = document.createElement("div");
       matchLine.className = "match-line";
       const rateLabel = document.createElement("span");
       rateLabel.textContent = "Ingredient usage rate";
       const rateValue = document.createElement("strong");
-      rateValue.textContent = `${recipe.ingredientUsageRate}%`;
+      rateValue.textContent = `${Number(recipe.ingredientUsageRate.toFixed(1))}%`;
       matchLine.append(rateLabel, rateValue);
 
       const progress = document.createElement("div");
@@ -235,9 +281,17 @@ function renderResults(list) {
   });
 
   dom.results.append(grid);
+}
 
-  dom.paginationBar.hidden = totalPages <= 1;
-  dom.pageLabel.textContent = `Page ${currentPage} / ${totalPages}`;
+function renderPagination(meta, count) {
+  currentPage = meta.page;
+  totalPages = meta.totalPages;
+  const start = (meta.page - 1) * meta.limit + 1;
+  const range = count ? `${start}–${start + count - 1} of ` : "";
+  const names = submittedQuery.ingredients?.map(ingredientLabel).join("、");
+  dom.resultCount.textContent = `${range}${meta.total} recipes${names ? " · " + names : ""}`;
+  showPagination(totalPages > 1);
+  dom.pageLabel.textContent = totalPages ? `Page ${currentPage} / ${totalPages}` : "";
   dom.prevPageBtn.disabled = currentPage <= 1;
   dom.nextPageBtn.disabled = currentPage >= totalPages;
 }
@@ -276,35 +330,44 @@ function openDetail(recipe) {
   dom.modalBackdrop.classList.add("open");
 }
 
-async function runLoad({ mode, page = 1 }) {
+async function runLoad(query, page = 1) {
   // 古いリクエストの応答で最新の検索結果を上書きしないようにします。
   const version = ++loadVersion;
-  dom.searchBtn.disabled = selectedIngredients.length === 0;
-  dom.allBtn.disabled = true;
+  submittedQuery = query;
+  dom.searchOptions.hidden = query.mode !== "search";
+  dom.sortSelect.labels[0].hidden = query.mode !== "search";
+  dom.prevPageBtn.disabled = true;
+  dom.nextPageBtn.disabled = true;
+  dom.results.setAttribute("aria-busy", "true");
   hideStatus();
 
   try {
-    const { data, meta } = await fetchRecipes({
-      mode,
-      ingredients: [...selectedIngredients],
-      page,
-    });
+    const { data, meta } = await fetchRecipes({ ...query, page });
     if (version !== loadVersion) return;
-    currentMode = mode;
-    currentPage = meta.page;
-    totalPages = meta.totalPages;
-    dom.resultCount.textContent = `${meta.total} recipe(s) found`;
-    renderResults(data);
+    renderResults(data, query.mode);
+    renderPagination(meta, data.length);
   } catch (error) {
     if (version !== loadVersion) return;
     showStatus(`Failed to load recipes (${error.message}).`, "error");
-    dom.paginationBar.hidden = true;
+    dom.results.replaceChildren();
+    dom.resultCount.textContent = "";
+    showPagination(false);
   } finally {
-    if (version === loadVersion) {
-      dom.searchBtn.disabled = selectedIngredients.length === 0;
-      dom.allBtn.disabled = false;
-    }
+    if (version === loadVersion) dom.results.removeAttribute("aria-busy");
   }
+}
+
+function searchFromFirstPage(ingredients) {
+  if (!ingredients.length) return;
+  if (!dom.maxMissing.reportValidity() || !dom.minIngredientUsageRate.reportValidity()) return;
+
+  runLoad({
+    mode: "search",
+    ingredients: [...ingredients],
+    maxMissing: dom.maxMissing.value,
+    minIngredientUsageRate: dom.minIngredientUsageRate.value,
+    sort: dom.sortSelect.value,
+  });
 }
 
 dom.addBtn.addEventListener("click", () => addIngredient(dom.input.value));
@@ -327,32 +390,40 @@ dom.modalBackdrop.addEventListener("click", (event) => {
 });
 
 dom.searchBtn.addEventListener("click", () => {
-  if (!selectedIngredients.length) return;
-  runLoad({ mode: "search", page: 1 });
+  searchFromFirstPage(selectedIngredients);
 });
 
+for (const control of [dom.maxMissing, dom.minIngredientUsageRate, dom.sortSelect]) {
+  control.addEventListener("change", () => {
+    if (submittedQuery.mode === "search") searchFromFirstPage(submittedQuery.ingredients);
+  });
+}
+
 dom.allBtn.addEventListener("click", () => {
-  runLoad({ mode: "all", page: 1 });
+  dom.maxMissing.value = "";
+  dom.minIngredientUsageRate.value = "";
+  dom.sortSelect.value = "usageRate";
+  runLoad({ mode: "all" });
 });
 
 dom.prevPageBtn.addEventListener("click", () => {
   if (currentPage > 1) {
-    runLoad({ mode: currentMode, page: currentPage - 1 });
+    runLoad(submittedQuery, currentPage - 1);
   }
 });
 
 dom.nextPageBtn.addEventListener("click", () => {
   if (currentPage < totalPages) {
-    runLoad({ mode: currentMode, page: currentPage + 1 });
+    runLoad(submittedQuery, currentPage + 1);
   }
 });
 
-// 既存のHTMLを変更せず、辞書を初期化してから一覧を表示します。
+// 辞書を初期化してから一覧を表示します。
 import("./recipe-labels.js").then((labels) => {
   ({ ingredientLabel, resolveIngredientInput } = labels);
   dom.input.placeholder = "例: 卵、tomato（1品ずつ）";
   renderChips();
-  runLoad({ mode: "all", page: 1 });
+  runLoad({ mode: "all" });
 }).catch(() => {
   showStatus("食材辞書を読み込めませんでした。ページを再読み込みしてください。", "error");
 });
