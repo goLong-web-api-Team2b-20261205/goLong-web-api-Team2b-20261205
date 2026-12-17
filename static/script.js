@@ -343,6 +343,9 @@ async function runLoad(query, page = 1) {
   dom.nextPageBtn.disabled = true;
   dom.results.setAttribute("aria-busy", "true");
   hideStatus();
+  // 入力エラーと干渉しないよう、件数欄とページ操作の位置で読み込みを知らせます。
+  dom.resultCount.textContent = "Loading recipes…";
+  if (!dom.paginationBar.hidden) dom.pageLabel.textContent = `Loading page ${page}…`;
 
   try {
     const { data, meta } = await fetchRecipes({ ...query, page });
@@ -354,6 +357,7 @@ async function runLoad(query, page = 1) {
     showStatus(`Failed to load recipes (${error.message}).`, "error");
     dom.results.replaceChildren();
     dom.resultCount.textContent = "";
+    dom.pageLabel.textContent = "";
     showPagination(false);
   } finally {
     if (version === loadVersion) dom.results.removeAttribute("aria-busy");
