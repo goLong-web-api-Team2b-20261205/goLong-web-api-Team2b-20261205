@@ -148,33 +148,23 @@ function hideStatus() {
   dom.statusBox.textContent = "";
 }
 
-// 空欄の絞り込みは省略し、0 は有効な値として送信します。
-async function fetchRecipes({
-  mode,
-  ingredients = [],
-  page = 1,
-  limit = API_CONFIG.pageSize,
-  maxMissing,
-  minIngredientUsageRate,
-  sort,
-}) {
+// 検索と内訳に同じ条件を送ります。空欄は省略し、0 は有効な値として扱います。
+function matchParams({ ingredients, maxMissing, minIngredientUsageRate }) {
+  const params = new URLSearchParams();
+  for (const name of ingredients) params.append("ingredients", name);
+  for (const [key, value] of Object.entries({ maxMissing, minIngredientUsageRate })) {
+    if (value != null && value !== "") params.set(key, String(value));
+  }
+  return params;
+}
+
+async function fetchRecipes(query) {
+  const { mode, page = 1, limit = API_CONFIG.pageSize, sort } = query;
   const path = mode === "search" ? API_CONFIG.searchPath : API_CONFIG.listPath;
   const url = new URL(path, API_CONFIG.baseUrl || window.location.origin);
 
   if (mode === "search") {
-    for (const name of ingredients) {
-      url.searchParams.append("ingredients", name);
-    }
-    if (maxMissing !== undefined && maxMissing !== null && maxMissing !== "") {
-      url.searchParams.set("maxMissing", String(maxMissing));
-    }
-    if (
-      minIngredientUsageRate !== undefined &&
-      minIngredientUsageRate !== null &&
-      minIngredientUsageRate !== ""
-    ) {
-      url.searchParams.set("minIngredientUsageRate", String(minIngredientUsageRate));
-    }
+    url.search = matchParams(query).toString();
     if (sort) {
       url.searchParams.set("sort", sort);
     }
@@ -391,7 +381,7 @@ async function runLoad(query, page = 1) {
   // 古いリクエストの応答で最新の検索結果を上書きしないようにします。
   const version = ++loadVersion;
   submittedQuery = query;
-  searchStats.prepare(query.ingredients);
+  searchStats.prepare(query);
   dom.searchOptions.hidden = query.mode !== "search";
   dom.sortSelect.labels[0].hidden = query.mode !== "search";
   dom.prevPageBtn.disabled = true;
@@ -518,7 +508,7 @@ import("./recipe-labels.js").then((labels) => {
   showStatus("食材辞書を読み込めませんでした。ページを再読み込みしてください。", "error");
 });
 
-// 内訳は送信済みの食材だけで決まり、検索結果の絞り込みやページには依存しません。
+// 内訳は絞り込み後の全件が対象です。並べ替えやページ移動では再取得しません。
 function createSearchStats() {
   const panel = document.createElement("details");
   panel.className = "search-stats";
@@ -533,28 +523,28 @@ function createSearchStats() {
   panel.append(summary, body);
   dom.results.before(panel);
 
-  let currentKey = "[]";
+  let currentKey = "";
   let request;
 
-  function prepare(ingredients = []) {
-    const key = JSON.stringify([...ingredients].sort());
+  function prepare(query) {
+    const key = query.mode === "search" ? matchParams(query).toString() : "";
     if (currentKey === key) return;
     currentKey = key;
     request?.abort();
     panel.hidden = true;
-    if (!ingredients.length) {
+    if (!key) {
       panel.open = false;
       return;
     }
     const url = new URL(API_CONFIG.statsPath, API_CONFIG.baseUrl || window.location.origin);
-    for (const name of ingredients) url.searchParams.append("ingredients", name);
+    url.search = key;
     load(url);
   }
 
   async function load(url) {
     request = new AbortController();
     const { signal } = request;
-    total.textContent = "絞り込み前";
+    total.textContent = "";
     body.replaceChildren("内訳を読み込んでいます…");
     try {
       const response = await fetch(url, { signal });
@@ -562,7 +552,7 @@ function createSearchStats() {
       const stats = await response.json();
       if (signal.aborted) return;
       renderSearchStats(body, stats);
-      total.textContent = `絞り込み前 ${stats.matchedRecipes}件`;
+      total.textContent = `全${stats.matchedRecipes}件`;
     } catch {
       if (signal.aborted) return;
       const retry = document.createElement("button");
@@ -577,7 +567,7 @@ function createSearchStats() {
 
 function renderSearchStats(body, { matchedRecipes, byMissingCount, byIngredientUsageRate }) {
   if (matchedRecipes === 0) {
-    body.replaceChildren("入力した食材に一致するレシピはありません。");
+    body.replaceChildren("現在の検索条件に一致するレシピはありません。");
     return;
   }
   const missing = ["なし", "1種類", "2種類", "3種類"].map((label, n) =>

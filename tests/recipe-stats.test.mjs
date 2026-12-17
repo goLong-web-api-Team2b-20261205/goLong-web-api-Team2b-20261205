@@ -56,7 +56,7 @@ test("食材検索と集計結果の連携", async (t) => {
     }
     initial.resolve();
     const page = Number(url.searchParams.get("page"));
-    const meta = { page, limit: 4, total: 8, totalPages: 2 };
+    const meta = { page, limit: 4, total: 12, totalPages: 3 };
     const card = { name: "Omelette", ingredientUsageRate: 100,
       matchedIngredients: ["egg"], missingIngredients: [] };
     return Response.json({ data: [card], meta });
@@ -86,7 +86,7 @@ test("食材検索と集計結果の連携", async (t) => {
       ["ingredients", "egg"], ["ingredients", "tomato"], ["ingredients", "onion"],
     ]);
     assert.equal(panel.hidden, false);
-    assert.equal(total(), "絞り込み前 12件");
+    assert.equal(total(), "全12件");
     const rows = body.children[0].children.map(group =>
       group.children[1].children.map(item => item.textContent));
     assert.deepEqual(rows[0], ["なし", "0件", "1種類", "2件", "2種類", "0件", "3種類", "1件", "4種類以上", "9件"]);
@@ -99,8 +99,8 @@ test("食材検索と集計結果の連携", async (t) => {
     get("nextPageBtn").click();
     await setImmediate();
     assert.equal(requests.length, 1);
-    assert.equal(total(), "絞り込み前 12件");
-    assert.match(get("resultCount").textContent, /of 8 recipes/);
+    assert.equal(total(), "全12件");
+    assert.match(get("resultCount").textContent, /of 12 recipes/);
   });
 
   await t.test("集計の遅延・失敗時もカードを残し、再試行後に古い応答を反映しない", async () => {
@@ -121,7 +121,7 @@ test("食材検索と集計結果の連携", async (t) => {
     await setImmediate();
     pending.resolve(Response.json({ ...stats, matchedRecipes: 22 }));
     await setImmediate();
-    assert.equal(total(), "絞り込み前 12件");
+    assert.equal(total(), "全12件");
     get("allBtn").click();
     await setImmediate();
     assert.ok(panel.hidden);
