@@ -42,6 +42,7 @@ test("食材検索と集計結果の連携", async (t) => {
   });
 
   const requests = [];
+  const searches = [];
   const initial = Promise.withResolvers();
   const stats = {
     matchedRecipes: 12,
@@ -55,11 +56,13 @@ test("食材検索と集計結果の連携", async (t) => {
       return respond();
     }
     initial.resolve();
+    if (url.pathname === "/api/v1/recipes/search") searches.push(url);
     const page = Number(url.searchParams.get("page"));
-    const meta = { page, limit: 4, total: 12, totalPages: 3 };
+    const total = url.searchParams.get("maxMissing") === "0" ? 0 : 12;
+    const meta = { page, limit: 4, total, totalPages: Math.ceil(total / 4) };
     const card = { name: "Omelette", ingredientUsageRate: 100,
       matchedIngredients: ["egg"], missingIngredients: [] };
-    return Response.json({ data: [card], meta });
+    return Response.json({ data: total ? [card] : [], meta });
   });
   await import("../static/script.js");
   await initial.promise;
@@ -103,6 +106,43 @@ test("食材検索と集計結果の連携", async (t) => {
     assert.match(get("resultCount").textContent, /of 12 recipes/);
   });
 
+  await t.test("絞り込みの変更と解除で検索と内訳に同じ条件を送る", async () => {
+    const row = get("status").previous.children[0];
+    const fields = row.children.map(label => label.children.at(-1));
+    async function change(id, value) {
+      const field = fields.find(input => input.id === id);
+      field.value = value;
+      field.dispatchEvent(new Event("input"));
+      field.dispatchEvent(new Event("change"));
+      await setImmediate();
+    }
+    function checkParams(filters) {
+      const params = searches.at(-1).searchParams;
+      const expected = [["ingredients", "egg"], ["ingredients", "tomato"], ["ingredients", "onion"],
+        ...Object.entries(filters)];
+      assert.deepEqual([...requests.at(-1).url.searchParams], expected);
+      assert.deepEqual([...params].filter(([name]) => !["page", "limit", "sort"].includes(name)), expected);
+      assert.equal(params.get("page"), "1");
+    }
+
+    await change("maxMissing", "1e1");
+    assert.equal(requests.length, 1);
+    respond = () => Response.json({ matchedRecipes: 0, byMissingCount: {}, byIngredientUsageRate: {} });
+    await change("maxMissing", "0");
+    checkParams({ maxMissing: "0" });
+    assert.equal(total(), "全0件");
+    assert.match(body.children[0], /現在の検索条件/);
+    await change("minIngredientUsageRate", "33.3");
+    checkParams({ maxMissing: "0", minIngredientUsageRate: "33.3" });
+    respond = () => Response.json(stats);
+    await change("maxMissing", "");
+    checkParams({ minIngredientUsageRate: "33.3" });
+    await change("minIngredientUsageRate", "");
+    checkParams({});
+    assert.equal(requests.length, 5);
+    assert.equal(total(), "全12件");
+  });
+
   await t.test("集計の遅延・失敗時もカードを残し、再試行後に古い応答を反映しない", async () => {
     const pending = Promise.withResolvers();
     respond = () => pending.promise;
@@ -113,7 +153,7 @@ test("食材検索と集計結果の連携", async (t) => {
     respond = () => new Response(null, { status: 503 });
     add("carrot");
     await search();
-    assert.ok(requests[1].signal.aborted);
+    assert.ok(requests.at(-2).signal.aborted);
     assert.match(body.children[0], /取得できません/);
     assert.ok(get("results").children.length);
     respond = () => Response.json(stats);
