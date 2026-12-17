@@ -3,6 +3,7 @@ const API_CONFIG = {
   baseUrl: "",
   listPath: "/api/v1/recipes",
   searchPath: "/api/v1/recipes/search",
+  statsPath: "/api/v1/recipes/stats",
   pageSize: 4,
 };
 
@@ -87,6 +88,7 @@ function showPagination(visible) {
 
 setupSearchOptions();
 showPagination(false);
+const searchStats = createSearchStats();
 
 //注：選択中の食材チップを描画します
 function renderChips() {
@@ -389,6 +391,7 @@ async function runLoad(query, page = 1) {
   // 古いリクエストの応答で最新の検索結果を上書きしないようにします。
   const version = ++loadVersion;
   submittedQuery = query;
+  searchStats.prepare(query.ingredients);
   dom.searchOptions.hidden = query.mode !== "search";
   dom.sortSelect.labels[0].hidden = query.mode !== "search";
   dom.prevPageBtn.disabled = true;
@@ -404,8 +407,10 @@ async function runLoad(query, page = 1) {
     if (version !== loadVersion) return;
     renderResults(data, query.mode);
     renderPagination(meta, data.length);
+    searchStats.panel.hidden = query.mode !== "search";
   } catch (error) {
     if (version !== loadVersion) return;
+    searchStats.panel.hidden = true;
     showStatus(`Failed to load recipes (${error.message}).`, "error");
     dom.results.replaceChildren();
     dom.resultCount.textContent = "";
@@ -512,3 +517,102 @@ import("./recipe-labels.js").then((labels) => {
 }).catch(() => {
   showStatus("食材辞書を読み込めませんでした。ページを再読み込みしてください。", "error");
 });
+
+// 内訳は送信済みの食材だけで決まり、検索結果の絞り込みやページには依存しません。
+function createSearchStats() {
+  const panel = document.createElement("details");
+  panel.className = "search-stats";
+  panel.lang = "ja";
+  panel.hidden = true;
+  const summary = document.createElement("summary");
+  const total = document.createElement("span");
+  summary.append("検索結果の内訳", total);
+  const body = document.createElement("div");
+  body.className = "stats-body";
+  body.setAttribute("aria-live", "polite");
+  panel.append(summary, body);
+  dom.results.before(panel);
+
+  let currentKey = "[]";
+  let request;
+
+  function prepare(ingredients = []) {
+    const key = JSON.stringify([...ingredients].sort());
+    if (currentKey === key) return;
+    currentKey = key;
+    request?.abort();
+    panel.hidden = true;
+    if (!ingredients.length) {
+      panel.open = false;
+      return;
+    }
+    const url = new URL(API_CONFIG.statsPath, API_CONFIG.baseUrl || window.location.origin);
+    for (const name of ingredients) url.searchParams.append("ingredients", name);
+    load(url);
+  }
+
+  async function load(url) {
+    request = new AbortController();
+    const { signal } = request;
+    total.textContent = "絞り込み前";
+    body.replaceChildren("内訳を読み込んでいます…");
+    try {
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const stats = await response.json();
+      if (signal.aborted) return;
+      renderSearchStats(body, stats);
+      total.textContent = `絞り込み前 ${stats.matchedRecipes}件`;
+    } catch {
+      if (signal.aborted) return;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "再試行";
+      retry.addEventListener("click", () => load(url));
+      body.replaceChildren("内訳を取得できませんでした。", retry);
+    }
+  }
+  return { panel, prepare };
+}
+
+function renderSearchStats(body, { matchedRecipes, byMissingCount, byIngredientUsageRate }) {
+  if (matchedRecipes === 0) {
+    body.replaceChildren("入力した食材に一致するレシピはありません。");
+    return;
+  }
+  const missing = ["なし", "1種類", "2種類", "3種類"].map((label, n) =>
+    [label, byMissingCount[n] ?? 0]
+  );
+  const upToThree = missing.reduce((sum, [, count]) => sum + count, 0);
+  missing.push(["4種類以上", matchedRecipes - upToThree]);
+
+  // 活用率はカードと同じ小数第1位まで表示します。
+  const rates = Object.entries(byIngredientUsageRate)
+    .sort(([a], [b]) => Number(b) - Number(a))
+    .map(([rate, count]) => [`${Number(Number(rate).toFixed(1))}%`, count]);
+  const charts = document.createElement("div");
+  charts.className = "stats-charts";
+  const usage = statsChart("食材活用率", rates, matchedRecipes);
+  const note = document.createElement("p");
+  note.textContent = "活用率は入力した食材のうち、料理に使える割合です。100%でもほかの食材が必要な場合があります。";
+  usage.append(note);
+  charts.append(statsChart("不足食材数", missing, matchedRecipes), usage);
+  body.replaceChildren(charts);
+}
+
+function statsChart(title, rows, total) {
+  const group = document.createElement("section");
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const list = document.createElement("dl");
+  for (const [label, count] of rows) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const value = document.createElement("dd");
+    value.textContent = `${count}件`;
+    value.style.setProperty("--share", `${count / total * 100}%`);
+    list.append(term, value);
+  }
+  group.append(heading, list);
+  return group;
+}
