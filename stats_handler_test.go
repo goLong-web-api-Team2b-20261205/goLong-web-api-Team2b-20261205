@@ -97,6 +97,21 @@ func TestRecipeStatsWithIngredients(t *testing.T) {
 			want:  `{"matchedRecipes":2,"byMissingCount":{"0":1,"1":1},"byIngredientUsageRate":{"33.33":1,"66.67":1}}`,
 		},
 		{
+			name:  "不足0種類の指定を省略せず全レシピの集計は維持する",
+			query: "ingredients=egg&ingredients=onion&maxMissing=0",
+			want:  `{"matchedRecipes":1,"byMissingCount":{"0":1},"byIngredientUsageRate":{"100":1},"byIngredient":{"egg":2,"onion":1,"salt":1,"milk":1}}`,
+		},
+		{
+			name:  "活用率を表示用に丸める前に下限と比較する",
+			query: "ingredients=egg&ingredients=onion&ingredients=rice&minIngredientUsageRate=66.67",
+			want:  `{"matchedRecipes":0,"byMissingCount":{},"byIngredientUsageRate":{}}`,
+		},
+		{
+			name:  "境界値を含めて両条件で絞り込みページ指定には影響されない",
+			query: "ingredients=egg&ingredients=onion&maxMissing=1&minIngredientUsageRate=50&page=2&limit=1",
+			want:  `{"matchedRecipes":2,"byMissingCount":{"0":1,"1":1},"byIngredientUsageRate":{"50":1,"100":1}}`,
+		},
+		{
 			name:  "該当なしなら空の内訳を返す",
 			query: "ingredients=rice",
 			want:  `{"matchedRecipes":0,"byMissingCount":{},"byIngredientUsageRate":{}}`,
@@ -129,6 +144,34 @@ func TestRecipeStatsWithIngredients(t *testing.T) {
 	}
 }
 
+func TestRecipeStatsMatchesFilteredSearch(t *testing.T) {
+	handler := recipeRoutes([]Recipe{
+		{Ingredients: []string{"egg", "onion", "salt"}},
+		{Ingredients: []string{"egg", "onion", "salt", "milk"}},
+		{Ingredients: []string{"onion"}},
+	})
+	query := "?ingredients=egg&ingredients=onion&maxMissing=1&minIngredientUsageRate=100"
+	get := func(path string, target any) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/recipes/"+path+query, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, response.Code, response.Body)
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var search searchResponse
+	var stats recipeMatchStats
+	get("search", &search)
+	get("stats", &stats)
+	if stats.MatchedRecipes != 1 || stats.MatchedRecipes != search.Meta.Total ||
+		stats.ByMissingCount[1] != 1 || stats.ByIngredientUsageRate["100"] != 1 {
+		t.Fatalf("両条件を満たす1件のみを期待、検索 = %+v、集計 = %+v", search.Meta, stats)
+	}
+}
+
 func TestRecipeStatsInvalidQuery(t *testing.T) {
 	handler := recipeRoutes(nil)
 	for _, query := range []string{
@@ -136,6 +179,12 @@ func TestRecipeStatsInvalidQuery(t *testing.T) {
 		"ingredients=egg&ingredients=%20",
 		"ingredients=egg" + strings.Repeat("&ingredients=egg", 50),
 		"ingredients=%ZZ",
+		"ingredients=egg&maxMissing=-1",
+		"ingredients=egg&maxMissing=1e1",
+		"ingredients=egg&maxMissing=0&maxMissing=1",
+		"ingredients=egg&minIngredientUsageRate=100.000000000000001",
+		"ingredients=egg&minIngredientUsageRate=1e1",
+		"ingredients=egg&minIngredientUsageRate=0&minIngredientUsageRate=100",
 	} {
 		response := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, "/api/v1/recipes/stats?"+query, nil)
