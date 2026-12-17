@@ -1,10 +1,22 @@
 <!doctype html>
-<!-- レシピ検索APIのドキュメント画面のひな形です。 -->
 <html lang="ja">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>APIドキュメント</title>
+  <title>レシピAPIドキュメント</title>
+  <!-- swagger-ui-dist 5.32.0 の公式配布ファイルを使用。 -->
+  <link rel="stylesheet" href="./vendor/swagger-ui/swagger-ui.css">
 </head>
-<body></body>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="./vendor/swagger-ui/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      dom_id: '#swagger-ui',
+      url: './openapi.yaml',
+      validatorUrl: null,
+      supportedSubmitMethods: ['get']
+    })
+  </script>
+</body>
 </html>
