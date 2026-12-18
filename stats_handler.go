@@ -15,7 +15,7 @@ type recipeStats struct {
 	ByIngredientCount map[int]int    `json:"byIngredientCount"`
 }
 
-// 手持ちの食材が指定されたときだけ、検索に一致した全件の内訳を追加する。
+// 手持ちの食材が指定されたときだけ、絞り込み後の全ページ分の内訳を追加する。
 type recipeMatchStats struct {
 	recipeStats
 	MatchedRecipes        int            `json:"matchedRecipes"`
@@ -60,8 +60,20 @@ func recipeStatsHandler(recipes []Recipe) http.HandlerFunc {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		maxMissing, err := parseMaxMissing(query["maxMissing"])
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		minRate, err := parseMinIngredientUsageRate(query["minIngredientUsageRate"])
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+
 		results := searchRecipes(recipes, ingredients)
-		writeJSON(w, http.StatusOK, summarizeMatches(stats, results))
+		filtered := filterRecipes(results, maxMissing, minRate)
+		writeJSON(w, http.StatusOK, summarizeMatches(stats, filtered))
 	}
 }
 
