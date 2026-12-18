@@ -148,6 +148,10 @@ h1 {
   background: #fcfdfb;
 }
 
+#ingredientInput::placeholder {
+  font-size: 12px;
+}
+
 .ingredient-input:focus {
   border-color: var(--green);
   box-shadow: 0 0 0 3px rgba(49, 91, 69, .1);
@@ -279,6 +283,19 @@ h1 {
 .result-count {
   color: var(--muted);
   font-size: 12px;
+}
+
+.searched-ingredients {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .sort-label {
