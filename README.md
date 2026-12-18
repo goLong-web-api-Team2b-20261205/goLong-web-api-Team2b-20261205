@@ -157,6 +157,8 @@ go build -o recipe-api .
 
 ## テストの実行
 
+[API の応答時間と測定条件](docs/performance.md) に、793件のデータを使った測定結果を掲載しています。
+
 ### Go（バックエンド）
 
 ```bash
