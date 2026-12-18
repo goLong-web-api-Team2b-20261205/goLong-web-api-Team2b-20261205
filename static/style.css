@@ -632,6 +632,20 @@ h1 {
   margin-top: 30px;
 }
 
+.footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 20px;
+}
+
+.footer a {
+  padding: 12px 0;
+  color: var(--green);
+  font-size: 14px;
+  text-underline-offset: 3px;
+}
+
 .modal-backdrop {
   display: none;
   position: fixed;
