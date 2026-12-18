@@ -14,6 +14,8 @@ let submittedQuery = { mode: "all" };
 let currentPage = 1;
 let totalPages = 0;
 let loadVersion = 0;
+let detailRequest;
+let detailTrigger;
 
 const dom = {
   input: document.getElementById("ingredientInput"),
@@ -178,7 +180,16 @@ async function fetchRecipes({
   url.searchParams.set("page", String(page));
   url.searchParams.set("limit", String(limit));
 
-  const response = await fetch(url);
+  return fetchJSON(url);
+}
+
+function fetchRecipeDetail(id, signal) {
+  const path = `${API_CONFIG.listPath}/${encodeURIComponent(id)}`;
+  return fetchJSON(new URL(path, API_CONFIG.baseUrl || window.location.origin), signal);
+}
+
+async function fetchJSON(url, signal) {
+  const response = await fetch(url, { signal });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const error = new Error(body?.error || `HTTP ${response.status}`);
@@ -276,7 +287,7 @@ function renderResults(list, mode) {
     detailBtn.className = "detail-btn";
     detailBtn.type = "button";
     detailBtn.textContent = "View Ingredients & Measurements";
-    detailBtn.addEventListener("click", () => openDetail(recipe));
+    detailBtn.addEventListener("click", () => openDetail(recipe, detailBtn));
 
     body.append(detailBtn);
     card.append(visual, body);
@@ -299,14 +310,12 @@ function renderPagination(meta, count) {
   dom.nextPageBtn.disabled = currentPage >= totalPages;
 }
 
-function openDetail(recipe) {
+function renderDetail(recipe) {
   dom.modalTitle.textContent = recipe.name;
   dom.modalSub.textContent = [recipe.country, recipe.category]
     .filter(Boolean)
     .join(" \u00b7 ");
 
-  const existingImg = dom.modalBackdrop.querySelector(".modal-img");
-  if (existingImg) existingImg.remove();
   if (recipe.imageUrl) {
     const img = document.createElement("img");
     img.className = "modal-img";
@@ -315,22 +324,65 @@ function openDetail(recipe) {
     dom.modalSub.insertAdjacentElement("afterend", img);
   }
 
-  dom.modalIngredients.innerHTML = "";
-  const items = recipe.amounts?.length ? recipe.amounts : (recipe.ingredients ?? []);
-  items.forEach((item) => {
+  const items = recipe.ingredientDetails?.length
+    ? recipe.ingredientDetails
+    : (recipe.ingredients ?? []).map((name) => ({ name }));
+  for (const { name, amount } of items) {
     const li = document.createElement("li");
-    li.textContent = item;
+    const label = ingredientLabel(name);
+    const ingredient = label === name ? name : `${label} (${name})`;
+    li.textContent = [ingredient, amount?.trim()].filter(Boolean).join(" — ");
     dom.modalIngredients.append(li);
-  });
+  }
 
-  dom.modalSteps.innerHTML = "";
-  (recipe.steps ?? []).forEach((step) => {
+  // 原文に「Step 1」「1.」などがある場合、リストの連番を重ねない。
+  const instructions = recipe.instructions?.trim() ?? "";
+  const numbered = /^(?:step[ \t]+\d+\b|\d+(?:[.)]|[ \t]*$))/im.test(instructions);
+  dom.modalSteps.style.listStyleType = numbered ? "none" : "";
+  for (const step of instructions.split(/\r\n?|\n/)) {
+    if (!step.trim()) continue;
     const li = document.createElement("li");
-    li.textContent = step;
+    li.textContent = step.trim();
     dom.modalSteps.append(li);
-  });
+  }
+  for (const heading of dom.modalBackdrop.querySelectorAll("h3")) heading.hidden = false;
+}
 
+async function openDetail(card, trigger) {
+  // 一覧と検索結果のカードには分量・作り方がないので、開いた料理だけ取得します。
+  detailRequest?.abort();
+  const request = new AbortController();
+  detailRequest = request;
+  detailTrigger = trigger;
+  dom.modalBackdrop.querySelector(".modal-img")?.remove();
+  dom.modalIngredients.replaceChildren();
+  dom.modalSteps.replaceChildren();
+  for (const heading of dom.modalBackdrop.querySelectorAll("h3")) heading.hidden = true;
+  dom.modalTitle.textContent = card.name;
+  dom.modalSub.setAttribute("aria-live", "polite");
+  dom.modalSub.textContent = "レシピを読み込んでいます…";
   dom.modalBackdrop.classList.add("open");
+  dom.modalBackdrop.querySelector(".modal").scrollTop = 0;
+  dom.modalClose.focus({ preventScroll: true });
+
+  try {
+    const recipe = await fetchRecipeDetail(card.id, request.signal);
+    if (request.signal.aborted) return;
+    renderDetail(recipe);
+  } catch (error) {
+    if (request.signal.aborted) return;
+    dom.modalSub.textContent = error.status === 404
+      ? "レシピが見つかりません。"
+      : "詳細を取得できませんでした。閉じてからもう一度お試しください。";
+  }
+}
+
+function closeDetail() {
+  detailRequest?.abort();
+  detailRequest = null;
+  dom.modalBackdrop.classList.remove("open");
+  detailTrigger?.focus({ preventScroll: true });
+  detailTrigger = null;
 }
 
 async function runLoad(query, page = 1) {
@@ -410,9 +462,12 @@ dom.quickList.addEventListener("click", (event) => {
   }
 });
 
-dom.modalClose.addEventListener("click", () => dom.modalBackdrop.classList.remove("open"));
+dom.modalClose.addEventListener("click", closeDetail);
 dom.modalBackdrop.addEventListener("click", (event) => {
-  if (event.target === dom.modalBackdrop) dom.modalBackdrop.classList.remove("open");
+  if (event.target === dom.modalBackdrop) closeDetail();
+});
+dom.modalBackdrop.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeDetail();
 });
 
 dom.searchBtn.addEventListener("click", () => {
