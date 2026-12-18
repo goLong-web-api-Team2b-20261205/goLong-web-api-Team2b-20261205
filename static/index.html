@@ -1,104 +1,100 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- 注：アプリ名やページタイトルはチームの仕様に合わせて変更してください -->
-  <title>Pantry &amp; Ethnic Recipe Finder</title>
+  <title>Leftover（余り物）とMakeover（大変身）</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <!-- 注：ブランド名やキャッチコピーはここから変更してください -->
-      <div class="brand"><span class="brand-mark">🍳</span>Flavor Twist Kitchen</div>
-      <div class="top-note">Ethnic &amp; everyday dishes from leftover ingredients</div>
+      <div class="brand"><span class="brand-mark">🍳</span>フレーバーツイストキッチン</div>
+      <div class="top-note">余り食材で作るエスニック＆定番料理</div>
     </div>
   </header>
 
   <main>
     <section class="hero">
       <!-- 注：ヒーロー見出しや説明文はここから変更してください -->
-      <div class="eyebrow">RECIPE FINDER</div>
-      <h1>Cook flavorful dishes with what is already in your fridge</h1>
-      <p class="lead">Enter leftover ingredients to find matching recipes, match rates, and missing items.</p>
+      <div class="eyebrow">レシピ検索</div>
+      <h1>冷蔵庫にある食材でおいしい料理を作ろう</h1>
+      <p class="lead">Leftover（余り物）の食材を入力すると、マッチするレシピが見つかります。あなたの手でとMakeover（大変身）させましょう</p>
     </section>
 
     <div class="layout">
       <aside class="panel">
-        <h2 class="section-title">Ingredients</h2>
-        <p class="section-help">Add ingredients you want to use. You can combine multiple items.</p>
+        <h2 class="section-title">食材</h2>
+        <p class="section-help">使いたい食材を追加してください。複数組み合わせて検索できます。</p>
         <div class="input-row">
-          <input id="ingredientInput" class="ingredient-input" type="text" placeholder="e.g., tomato" autocomplete="off">
-          <button id="addBtn" class="add-btn" type="button">Add</button>
+          <input id="ingredientInput" class="ingredient-input" type="text" placeholder="例：トマト" autocomplete="off">
+          <button id="addBtn" class="add-btn" type="button">追加</button>
         </div>
         <div id="chips" class="chips" aria-live="polite"></div>
 
-        <!-- 注：よく使う食材ボタンは必要に応じて変更してください -->
-        <p class="quick-label">Quick add common ingredients</p>
+        <!-- 注：よく使う食材ボタン（data-name の値）は必要に応じて変更してください -->
+        <p class="quick-label">よく使う食材をクイック追加</p>
         <div class="quick-list" id="quickList">
-          <button class="quick-btn" type="button" data-name="egg">+ Egg</button>
-          <button class="quick-btn" type="button" data-name="tomato">+ Tomato</button>
-          <button class="quick-btn" type="button" data-name="onion">+ Onion</button>
-          <button class="quick-btn" type="button" data-name="potato">+ Potato</button>
-          <button class="quick-btn" type="button" data-name="carrot">+ Carrot</button>
-          <button class="quick-btn" type="button" data-name="chicken">+ Chicken</button>
-          <button class="quick-btn" type="button" data-name="cabbage">+ Cabbage</button>
-          <button class="quick-btn" type="button" data-name="pork">+ Pork</button>
+          <button class="quick-btn" type="button" data-name="卵">+ 卵</button>
+          <button class="quick-btn" type="button" data-name="玉ねぎ">+ 玉ねぎ</button>
+          <button class="quick-btn" type="button" data-name="トマト">+ トマト</button>
+          <button class="quick-btn" type="button" data-name="じゃがいも">+ じゃがいも</button>
+          <button class="quick-btn" type="button" data-name="にんじん">+ にんじん</button>
+          <button class="quick-btn" type="button" data-name="鶏肉">+ 鶏肉</button>
+          <button class="quick-btn" type="button" data-name="キャベツ">+ キャベツ</button>
+          <button class="quick-btn" type="button" data-name="豚肉">+ 豚肉</button>
         </div>
 
-        <button id="searchBtn" class="search-btn" type="button" disabled>Search Recipes &rarr;</button>
-        <!-- 注：一覧取得ボタンを追加したい場合はここやボタン群に配置してください -->
-        <button id="allBtn" class="secondary-btn" type="button">Browse All Recipes</button>
-        <div class="tip">Add at least one ingredient to search, or browse all available recipes.</div>
+        <button id="searchBtn" class="search-btn" type="button" disabled>レシピを検索 &rarr;</button>
+        <button id="allBtn" class="secondary-btn" type="button">すべてのレシピを見る</button>
+        <div class="tip">検索するには食材を1つ以上追加するか、すべてのレシピを表示してください。</div>
       </aside>
 
       <section class="results-panel">
         <div class="results-head">
           <div>
-            <h2>Recommended Recipes</h2>
-            <div id="resultCount" class="result-count">Enter ingredients to start searching</div>
+            <h2>おすすめレシピ</h2>
+            <div id="resultCount" class="result-count">準備完了</div>
           </div>
-          <label class="sort-label">Sort by
+          <label class="sort-label">並び替え
             <select id="sortSelect">
-              <option value="match">Best ingredient match</option>
-              <option value="time">Shortest cook time</option>
+              <option value="match">食材の一致率が高い順</option>
+              <option value="time">調理時間が短い順</option>
             </select>
           </label>
         </div>
 
         <div id="status" class="status" role="status"></div>
+        <div id="results" class="empty"></div>
 
-        <div id="results" class="empty">
-          <div class="big">🥕</div>
-          <strong>Start by adding ingredients</strong>
-          <p>Try adding items like &ldquo;egg&rdquo;, &ldquo;tomato&rdquo;, or &ldquo;onion&rdquo;,<br>then click Search Recipes.</p>
-        </div>
-
-        <!-- 注：pagination.go の仕様に合わせてページネーション表示を制御してください -->
-        <nav id="paginationBar" class="pagination-bar" aria-label="Pagination" hidden>
-          <button id="prevPageBtn" class="page-btn" type="button">Previous</button>
-          <span id="pageLabel" class="page-label">Page 1</span>
-          <button id="nextPageBtn" class="page-btn" type="button">Next</button>
+        <!-- 注：ページネーション表示の制御は必要に応じて変更してください -->
+        <nav id="paginationBar" class="pagination-bar" aria-label="ページネーション" hidden>
+          <button id="prevPageBtn" class="page-btn" type="button">前へ</button>
+          <span id="pageLabel" class="page-label">1 / 1 ページ</span>
+          <button id="nextPageBtn" class="page-btn" type="button">次へ</button>
         </nav>
       </section>
     </div>
 
-    <div class="footer">Recipe Finder &middot; Go Web API Frontend</div>
+    <div class="footer">レシピ検索 &middot; Go Web API フロントエンド</div>
   </main>
 
   <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal">
-      <button class="modal-close" id="modalClose" aria-label="Close modal">&times;</button>
+      <button class="modal-close" id="modalClose" aria-label="モーダルを閉じる">&times;</button>
       <h2 id="modalTitle"></h2>
       <div id="modalSub" class="modal-sub"></div>
-      <h3>Ingredients &amp; Measurements</h3>
+      <h3>材料・分量</h3>
       <ul id="modalIngredients"></ul>
-      <h3>Instructions</h3>
+      <h3>作り方</h3>
       <ol id="modalSteps"></ol>
     </div>
   </div>
 
+  <!-- 注：ファイルを直接開く場合でも動くよう type="module" を外しています -->
   <script src="./script.js"></script>
+  <!-- <script type="module" src="./script.js"></script> -->
 </body>
 </html>
