@@ -1,16 +1,16 @@
 # 提出版の設計と結合確認
 
-基準は [develop (`69764a4`)](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/commit/69764a4) です。画面とAPIの接続、機能の取り込み状況、提出時に確認する画面の遷移を記録します。起動手順は [Issue #17](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/issues/17)、公開するAPI契約と使用例は [Issue #20](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/issues/20) を参照してください。
+基準は [develop (`fd64b3d`)](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/commit/fd64b3d) です。画面とAPIの接続、機能の取り込み状況、提出時に確認する画面の遷移を記録します。起動手順は [README](../README.md)、API の制約と使用例は [OpenAPI 仕様書](../static/openapi.yaml) に記載しています。
 
 | 状態 | 基準時点の内容 |
 |---|---|
 | develop に反映済み | 一覧・詳細・検索・集計API、日英の食材入力と辞書による食材名表示。画面での絞り込み・ソート・送信済み条件を保持したページ移動（PR #29）、詳細モーダルのAPI接続（PR #33）、一覧・検索・ページ切替の読み込み表示（PR #34）、不足食材数・食材活用率の内訳表示（PR #36、#35）。 |
-| 未完了 | [#17](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/issues/17) 提出環境の起動・配信手順の確定、[#18](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/issues/18) ブラウザ結合テストと提出版の最終確認。 |
-| 未完了 | [#32](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/issues/32) 画面の固定文言の日本語化。 |
+| develop に反映済み | Go による画面・静的ファイルの配信と起動手順（#17）、Swagger UI（#20）、画面の固定文言と動的な表示の日本語化（#32、PR #40）。 |
+| 最終確認 | [#18](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/issues/18) 別のメンバーの環境で起動とブラウザ操作を確認し、提出コミットを記録する。 |
 
 ## シーケンス図
 
-関連Issue #13・#14・#15・#16・#17・#18・#35。一覧・検索・詳細の正常時の通信を示します。失敗時の表示は状態図と図の補足を参照してください。
+関連Issue #13・#14・#15・#16・#17・#18・#20・#35。画面と Swagger UI は同じ Go サーバーから配信されます。失敗時の表示は状態図と図の補足を参照してください。
 
 ```mermaid
 sequenceDiagram
@@ -18,8 +18,21 @@ sequenceDiagram
     participant UI as ブラウザ
     participant API as Go API
 
-    User->>UI: 画面を開く
-    UI->>UI: 食材辞書を読み込む
+    opt Swagger UI で直接 API を試す場合
+        User->>UI: API ドキュメントを開く
+        UI->>API: GET /docs.html
+        API-->>UI: Swagger UI の HTML
+        UI->>API: CSS・JavaScript と /openapi.yaml を要求
+        API-->>UI: 配布ファイルと API 仕様書
+        User->>UI: Try it out で値を指定して Execute
+        UI->>API: 選択した GET リクエスト
+        API-->>UI: HTTP ステータスと JSON
+    end
+    User->>UI: デモ画面を開く
+    UI->>API: GET /
+    API-->>UI: index.html
+    UI->>API: CSS・JavaScript・食材辞書を要求
+    API-->>UI: static 配下のファイル
     UI->>API: GET /api/v1/recipes
     API-->>UI: 200 data と meta
     UI-->>User: 一覧を表示
@@ -65,7 +78,7 @@ sequenceDiagram
     end
 ```
 
-詳細では、別のカードを開くかモーダルを閉じると `AbortController` で前の取得を中断します。中断済みの成功・失敗はモーダルに反映しません。集計は検索と並行して取得し、最新の検索が成功すると折りたたみ式の「検索結果の内訳」パネルが表示対象になります。検索が失敗した場合と全件一覧ではパネルを隠します。不足食材数は0〜3種類と4種類以上、活用率は高い順に件数を表示します。集計は絞り込み後の全ページ分です。 [ルーティング](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/handler.go#L24) · [詳細の取得](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/static/script.js#L343)
+詳細では、別のカードを開くかモーダルを閉じると `AbortController` で前の取得を中断します。中断済みの成功・失敗はモーダルに反映しません。集計は検索と並行して取得し、最新の検索が成功すると折りたたみ式の「検索結果の内訳」パネルが表示対象になります。検索が失敗した場合と全件一覧ではパネルを隠します。不足食材数は0〜3種類と4種類以上、活用率は高い順に件数を表示します。集計は絞り込み後の全ページ分です。 [ルーティング](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/handler.go#L24) · [詳細の取得](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/static/script.js#L349)
 
 ## アクティビティ図
 
@@ -95,7 +108,7 @@ flowchart TD
     Page --> Display["最新の応答をAPI順に描画し、食材名に日本語ラベルを適用"]
 ```
 
-検索中に条件を変えた場合は、編集中のチップとは別に、最後に送信した食材を使います。空欄の絞り込みは送信せず、`0` は送信します。Go側は最初にGETを確認し、クエリの検証でエラーが見つかれば検索処理に進みません。未登録の英語も所持食材として送信し、正規化・重複除去後の所持食材の種類数に含めます。訳語がない表示値は原文を使います。 [ブラウザの入力検証](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/static/script.js#L414) · [Goの検証順](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/search_handler.go#L29) · [検索の処理順](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/search_handler.go#L129)
+検索中に条件を変えた場合は、編集中のチップとは別に、最後に送信した食材を使います。空欄の絞り込みは送信せず、`0` は送信します。Go側は最初にGETを確認し、クエリの検証でエラーが見つかれば検索処理に進みません。未登録の英語も所持食材として送信し、正規化・重複除去後の所持食材の種類数に含めます。訳語がない表示値は原文を使います。 [ブラウザの入力検証](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/static/script.js#L424) · [Goの検証順](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/search_handler.go#L29) · [検索の処理順](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/search_handler.go#L129)
 
 ## 状態図
 
@@ -134,6 +147,8 @@ stateDiagram-v2
     }
 ```
 
-ブラウザの入力検証で止まった場合、結果欄はそのままです。最新の取得に失敗した場合はエラーを表示し、以前のカード・件数・ページ表示を消します。一覧・検索の `runLoad` は通信ごとに `loadVersion` を更新します。古い通信は成功しても失敗しても画面を更新できず、最新の結果欄の `aria-busy` も解除できません。 [一覧・検索の読み込み制御](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/static/script.js#L380)
+一覧では総件数と表示範囲、検索では送信した食材を見出しの下に表示します。検索の総件数は集計が成功したときに「検索結果の内訳」に表示します。集計だけが失敗した場合、カードは残り、総件数は再試行が成功すると表示されます。
 
-集計は一覧・検索とは別に、食材と絞り込み条件のクエリ文字列をキーにして管理します。キーが変わるか全件一覧へ戻ると、前の集計要求を `AbortController` で中断します。中断済みの要求は成功・失敗のいずれでも内訳を更新しません。集計の失敗は検索結果のカードに影響せず、再試行は集計APIだけを同じ条件で呼び直します。 [集計の取得と描画](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/69764a4/static/script.js#L512)
+ブラウザの入力検証で止まった場合、結果欄はそのままです。最新の取得に失敗した場合はエラーを表示し、以前のカード・件数・ページ表示を消します。一覧・検索の `runLoad` は通信ごとに `loadVersion` を更新します。古い通信は成功しても失敗しても画面を更新できず、最新の結果欄の `aria-busy` も解除できません。 [一覧・検索の読み込み制御](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/static/script.js#L386)
+
+集計は一覧・検索とは別に、食材と絞り込み条件のクエリ文字列をキーにして管理します。キーが変わるか全件一覧へ戻ると、前の集計要求を `AbortController` で中断します。中断済みの要求は成功・失敗のいずれでも内訳を更新しません。集計の失敗は検索結果のカードに影響せず、再試行は集計APIだけを同じ条件で呼び直します。 [集計の取得と描画](https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205/blob/fd64b3d/static/script.js#L522)

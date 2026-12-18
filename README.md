@@ -31,7 +31,7 @@
 
 </details>
 
-画面は `develop`（`1863d53`）と PR #37 の静的配信を組み合わせた環境で撮影しました。料理写真の出典は [TheMealDB](https://www.themealdb.com/) です。
+料理写真の出典は [TheMealDB](https://www.themealdb.com/) です。
 
 ## 主な機能
 
@@ -46,7 +46,7 @@
 | Go・`net/http` | HTTP サーバー、ルーティング、静的ファイル配信 |
 | `encoding/json` | 起動時に `data/recipes.json` をメモリに読み込み、API の応答を JSON に変換 |
 | HTML・CSS・JavaScript | 食材入力、API 通信、検索結果・集計・詳細の表示 |
-| OpenAPI 3.0.3・Swagger UI 5.32.0 | API 仕様の閲覧とリクエストの実行（PR #31） |
+| OpenAPI 3.0.3・Swagger UI 5.32.0 | API 仕様の閲覧とリクエストの実行 |
 | `testing`・`net/http/httptest`・`node:test` | Go と JavaScript の自動テスト |
 
 ## 検索仕様
@@ -91,14 +91,10 @@ go version
 
 ## リポジトリの取得
 
-提出用の取得手順です。デモ画面の配信には PR #37、Swagger UI の利用には加えて PR #31 が取得先に含まれている必要があります。
-
 ```bash
 git clone --branch develop https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205.git
 cd goLong-web-api-Team2b-20261205
 ```
-
-PR #37 の取り込み前にデモ画面を確認する場合は、上の `--branch develop` を `--branch feature/static-serving-readme` に置き換えてください。
 
 ## 起動方法（実行・コンパイル）
 
@@ -138,7 +134,7 @@ go build -o recipe-api .
 | 用途 | URL |
 |---|---|
 | デモ画面（検索 UI） | http://localhost:8080/ |
-| API ドキュメント（PR #31 取り込み後） | http://localhost:8080/docs.html |
+| API ドキュメント（Swagger UI） | http://localhost:8080/docs.html |
 | レシピ一覧 API | http://localhost:8080/api/v1/recipes |
 | レシピ詳細 API | http://localhost:8080/api/v1/recipes/53439 （Arepa） |
 | レシピ検索 API | http://localhost:8080/api/v1/recipes/search?ingredients=egg&ingredients=onion |
@@ -148,16 +144,16 @@ go build -o recipe-api .
 
 - **同一オリジン配信（既定）**: Go サーバーが `static/` のファイルと `/api/v1/...`（API）を同じ `http://localhost:8080` から配信します。`static/script.js` の `API_CONFIG.baseUrl` は空文字（`""`）のまま動作します。
 - **直接ファイルを開かない**: `static/index.html` や `static/docs.html` をエクスプローラー等から `file://` で直接開くと、ブラウザの同一オリジンポリシーにより API や `openapi.yaml` の読み込みがブロックされます。必ず起動した Go サーバー経由でアクセスしてください。
-- **別オリジンから API を呼ぶ場合**: API レスポンスには `Access-Control-Allow-Origin: *` が付与されています。画面を別サーバーで配信する場合は `static/script.js` の `API_CONFIG.baseUrl` に `http://localhost:8080` を指定し、PR #31 取り込み後の Swagger UI では画面上部の `Servers` から `http://localhost:8080` を選択してください。
+- **別オリジンから API を呼ぶ場合**: API レスポンスには `Access-Control-Allow-Origin: *` が付与されています。画面を別サーバーで配信する場合は `static/script.js` の `API_CONFIG.baseUrl` に `http://localhost:8080` を指定し、Swagger UI では画面上部の `Servers` から `http://localhost:8080` を選択してください。
 - **404 の例**: 未定義のAPIパス `/api/v1/unknown` は `{"error":"エンドポイントが見つかりません"}`、存在しないレシピ ID を指定した `/api/v1/recipes/does-not-exist` は `{"error":"レシピが見つかりません"}` を返します。
 
 ## API ドキュメント（Swagger UI）の閲覧
 
-以下の手順は、静的配信（PR #37）と Swagger UI・OpenAPI 定義（PR #31）が同じブランチに揃ってから利用できます。PR #37 単体の `/docs.html` にはひな形が表示されます。
-
-1. `go run .`（またはビルド済みバイナリ）でサーバーを起動します。
+1. サーバーが停止している場合は、リポジトリのルートで `go run .` を実行します。
 2. ブラウザで http://localhost:8080/docs.html を開きます。
-3. 各エンドポイントの `Try it out` → `Execute` から、一覧・詳細・検索・集計 API をブラウザ上で直接試せます。
+3. `Servers` で「同じサーバー」を選び、試したい API を開きます。
+4. `Try it out` を押し、入力値を確認して `Execute` を押します。
+5. `Server response` で HTTP ステータスと応答本文を確認します。
 
 ## テストの実行
 
@@ -177,6 +173,7 @@ node --test tests/recipe-detail.test.mjs tests/recipe-labels.test.mjs tests/reci
 ## 設計資料・主なファイル
 
 - [docs/design.md](docs/design.md): 画面と API の設計図（シーケンス図・アクティビティ図・状態図）
+- [OpenAPI 仕様書](static/openapi.yaml)（リクエストの制約と応答例）
 - `main.go`: エントリポイント（データ読み込み・ポート `8080` で起動）
 - `handler.go`: ルーティング、一覧・詳細 API、`static/` の静的ファイル配信
 - `search.go` / `search_handler.go`: 食材正規化、検索・絞り込み・ソート、検索 API
