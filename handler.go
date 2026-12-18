@@ -31,9 +31,10 @@ func recipeRoutes(recipes []Recipe) http.Handler {
 	mux.HandleFunc("/api/v1/recipes/{id}", func(w http.ResponseWriter, r *http.Request) {
 		showRecipe(w, r, recipes)
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "エンドポイントが見つかりません")
 	})
+	mux.Handle("/", http.FileServer(http.Dir("static")))
 	return mux
 }
 

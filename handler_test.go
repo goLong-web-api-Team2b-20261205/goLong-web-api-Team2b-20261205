@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -69,6 +70,62 @@ func TestRecipeDetail(t *testing.T) {
 		}
 		if got := response.Header().Get("Allow"); got != http.MethodGet {
 			t.Errorf("Allow = %q", got)
+		}
+	})
+}
+
+func TestStaticFileServing(t *testing.T) {
+	handler := recipeRoutes(nil)
+
+	t.Run("ルートでindex.htmlを返す", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+
+		if response.Code != http.StatusOK {
+			t.Fatalf("ステータス = %d", response.Code)
+		}
+		if got := response.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/html") {
+			t.Errorf("Content-Type = %q", got)
+		}
+	})
+
+	t.Run("docs.htmlを返す", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/docs.html", nil))
+
+		if response.Code != http.StatusOK {
+			t.Fatalf("ステータス = %d", response.Code)
+		}
+		if got := response.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/html") {
+			t.Errorf("Content-Type = %q", got)
+		}
+	})
+
+	t.Run("存在しない静的ファイルは404を返す", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/not-found.html", nil))
+
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("ステータス = %d", response.Code)
+		}
+	})
+
+	t.Run("未定義のAPIパスは404のJSONを返す", func(t *testing.T) {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/unknown", nil))
+
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("ステータス = %d、本文 = %s", response.Code, response.Body)
+		}
+		if got := response.Header().Get("Content-Type"); got != "application/json" {
+			t.Errorf("Content-Type = %q", got)
+		}
+		var got map[string]string
+		if err := json.NewDecoder(response.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got["error"] != "エンドポイントが見つかりません" {
+			t.Errorf("エラーの応答 = %+v", got)
 		}
 	})
 }
