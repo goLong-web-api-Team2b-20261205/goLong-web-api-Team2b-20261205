@@ -206,11 +206,13 @@ paths:
       operationId: getRecipeStats
       summary: レシピ集計
       description: |
-        食材指定を省略すると全レシピの集計を返します。
+        食材指定を省略すると全レシピの集計を返し、絞り込みパラメータは検証・適用されません。
         例: `GET /api/v1/recipes/stats`
-        食材を指定すると、全レシピの集計に加えて、食材が1種類以上一致する全レシピの内訳を返します。
+        食材を指定すると、全レシピの集計に加えて、食材が1種類以上一致し、指定した両方の絞り込み条件を満たすレシピの内訳を返します。
         例: `GET /api/v1/recipes/stats?ingredients=egg&ingredients=onion`
-        一致分の集計に検索の絞り込み・ソート・ページネーションは適用されません。
+        絞り込み例: `GET /api/v1/recipes/stats?ingredients=egg&ingredients=onion&maxMissing=2&minIngredientUsageRate=50`
+        `matchedRecipes` と内訳は絞り込み後の全件が対象です。`sort`・`page`・`limit` は参照しません。
+        一致が0件でも 200 を返し、`matchedRecipes` は0、2つの一致内訳は空のオブジェクトです。
         カテゴリーと国・地域の空欄は `Unknown` に含めます。
       parameters:
         - name: ingredients
@@ -222,6 +224,22 @@ paths:
           schema:
             $ref: '#/components/schemas/IngredientsQuery'
           example: [egg, onion]
+        - name: maxMissing
+          in: query
+          description: 食材指定時に適用。不足食材数の上限。0以上の整数を1回まで指定できます。省略時は上限なし、0なら不足なしに限定します。
+          schema:
+            type: integer
+            minimum: 0
+          example: 2
+        - name: minIngredientUsageRate
+          in: query
+          description: 食材指定時に適用。活用率の下限（以上）。0〜100の10進数を1回まで指定できます。整数部は必須で、符号・指数表記・空白は受け付けません。
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+            default: 0
+          example: 50
       responses:
         '200':
           description: 全レシピ集計または全レシピ集計と一致分の内訳
@@ -287,13 +305,62 @@ paths:
                     byIngredientUsageRate:
                       '100': 46
                       '50': 379
+                filteredRecipes:
+                  summary: egg と onion、不足2以下・活用率50%以上（全件内訳の各マップは一部抜粋）
+                  value:
+                    totalRecipes: 793
+                    byCategory:
+                      Beef: 95
+                      Breakfast: 19
+                    byCountry:
+                      Afghanistan: 8
+                      Albania: 11
+                    byIngredient:
+                      achiote paste: 1
+                      achiote seeds: 1
+                    byIngredientCount:
+                      '10': 84
+                      '11': 80
+                    matchedRecipes: 2
+                    byMissingCount:
+                      '2': 2
+                    byIngredientUsageRate:
+                      '50': 2
+                noMatches:
+                  summary: egg と onion、不足0で一致なし（全件内訳の各マップは一部抜粋）
+                  value:
+                    totalRecipes: 793
+                    byCategory:
+                      Beef: 95
+                      Breakfast: 19
+                    byCountry:
+                      Afghanistan: 8
+                      Albania: 11
+                    byIngredient:
+                      achiote paste: 1
+                      achiote seeds: 1
+                    byIngredientCount:
+                      '10': 84
+                      '11': 80
+                    matchedRecipes: 0
+                    byMissingCount: {}
+                    byIngredientUsageRate: {}
         '400':
-          description: 食材またはクエリの形式が不正（例は ingredients=）
+          description: クエリの形式、または食材指定時の食材・絞り込み条件が不正
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {error: '空の食材名は指定できません'}
+              examples:
+                emptyIngredient:
+                  summary: ingredients=
+                  value: {error: '空の食材名は指定できません'}
+                invalidMaxMissing:
+                  summary: ingredients=egg と maxMissing=-1
+                  value: {error: '不足食材数は0以上の整数で指定してください。'}
+                invalidUsageRate:
+                  summary: ingredients=egg と minIngredientUsageRate=101
+                  value: {error: '食材活用率は0〜100の数値で指定してください。'}
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
 components:
