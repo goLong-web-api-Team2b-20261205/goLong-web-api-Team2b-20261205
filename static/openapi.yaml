@@ -1,0 +1,528 @@
+openapi: 3.0.3
+info:
+  title: レシピAPI
+  version: '1.0.0'
+  description: |
+    レシピの一覧・詳細・食材検索・集計を取得できます。
+    APIとこのページを同じサーバーから配信する場合は「同じサーバー」を選びます。
+    別々に配信する場合は、起動中のローカルGo APIを選びます。
+    画像URLは文字列として返ります。画像を開くには外部サイトへの接続が必要です。
+servers:
+  - url: /
+    description: 同じサーバー
+  - url: http://localhost:8080
+    description: ローカルGo API（ドキュメントを別に配信している場合）
+paths:
+  /api/v1/recipes:
+    get:
+      operationId: listRecipes
+      summary: レシピ一覧
+      description: |
+        データの格納順でレシピの概要を返します。
+        例: `GET /api/v1/recipes?page=1&limit=1`
+        範囲外のページは 200 と空の `data` を返します。
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: レシピ一覧
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeList'
+              examples:
+                firstPage:
+                  summary: page=1 と limit=1
+                  value:
+                    data:
+                    - id: '53483'
+                      name: Acaraje black-eyed pea fritters with shrimp filling
+                      category: Seafood
+                      country: Brazil
+                      imageUrl: https://www.themealdb.com/images/media/meals/dxs5t71782678369.jpg
+                    meta:
+                      page: 1
+                      limit: 1
+                      total: 793
+                      totalPages: 793
+        '400':
+          description: ページ指定またはクエリの形式が不正（例は page=0）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: 'page と limit には正の整数を指定してください'}
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/recipes/{id}:
+    get:
+      operationId: getRecipe
+      summary: レシピ詳細
+      description: |
+        食材名・分量・作り方を含むレシピを返します。
+        例: `GET /api/v1/recipes/53439`
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: レシピID（文字列として完全一致）
+          schema:
+            type: string
+          example: '53439'
+      responses:
+        '200':
+          description: レシピ詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeDetail'
+              example:
+                id: '53439'
+                name: Arepa
+                category: Side
+                country: Aruba
+                ingredients:
+                - Salt
+                - Corn Flour
+                - Warm Water
+                ingredientDetails:
+                - name: Salt
+                  amount: 1 tsp
+                - name: Corn Flour
+                  amount: 1 cup
+                - name: Warm Water
+                  amount: 1 1/4 cup
+                instructions: "Put the corn flour in a bowl and add the salted water little by little, mixing with the\
+                  \ flour until all the water has been used and the flour has become a dough. Let it rest for five minutes.\
+                  \ Now, shape the dough into round rolls about 3 inches in diameter and 1/2 inch thick. In a lightly\
+                  \ greased skillet, slowly cook the arepas until a crust forms on each side. Now place them into a casserole\
+                  \ and bake in the oven at 350 degrees for approximately 20 minutes, until the arepas sound hollow when\
+                  \ tapped.\r\n\r\nTo enhance taste: instead of using just water, use chicken or beef broth."
+                imageUrl: https://www.themealdb.com/images/media/meals/ejht7k1780092390.jpg
+        '404':
+          description: 該当IDが存在しない（例は does-not-exist）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: 'レシピが見つかりません'}
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/recipes/search:
+    get:
+      operationId: searchRecipes
+      summary: 所持食材からレシピを検索
+      description: |
+        1種類以上一致するレシピを対象とします。食材名の前後の空白を除去し、小文字化し、
+        対応表にある複数形を単数形に変換してから、同じ食材を1種類として数えます。
+        APIは英語の食材名を使います。フロントエンドの日本語辞書はこのAPIには含まれません。
+        食材活用率は「一致食材の種類数 ÷ 所持食材の種類数 × 100」です。
+        未登録の所持食材も分母に入り、検索結果の活用率は丸めません。
+        絞り込み、並べ替え、ページ切り出しの順で処理します。0件や範囲外のページでも 200 が返ります。
+        例: `GET /api/v1/recipes/search?ingredients=egg&ingredients=onion&maxMissing=2&minIngredientUsageRate=50&sort=missingCount&page=1&limit=1`
+      parameters:
+        - name: ingredients
+          in: query
+          required: true
+          style: form
+          explode: true
+          description: 所持食材。1〜50個を同じキーで繰り返します。空文字・空白だけの値は指定できません。
+          schema:
+            $ref: '#/components/schemas/IngredientsQuery'
+          example: [egg, onion]
+        - name: maxMissing
+          in: query
+          description: 不足食材数の上限。省略時は上限なし。0なら不足食材がないものだけを返します。指定は1回までです。
+          schema:
+            type: integer
+            minimum: 0
+          example: 2
+        - name: minIngredientUsageRate
+          in: query
+          description: 活用率の下限（以上）。0〜100の10進数を1回まで指定できます。符号・指数表記・前後の空白は受け付けません。
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+            default: 0
+          example: 50
+        - name: sort
+          in: query
+          description: |
+            指定は1回までです。
+            `usageRate`: 活用率の降順、次に不足食材数の昇順。
+            `missingCount`: 不足食材数の昇順、次に活用率の降順。
+            どちらも両方が同じ場合はレシピIDの文字列昇順です。
+          schema:
+            type: string
+            enum: [usageRate, missingCount]
+            default: usageRate
+          example: missingCount
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 検索結果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResults'
+              examples:
+                filtered:
+                  summary: egg と onion で検索（説明欄のURL）
+                  value:
+                    data:
+                    - id: '52958'
+                      name: Peanut Butter Cookies
+                      category: Dessert
+                      country: United States
+                      imageUrl: https://www.themealdb.com/images/media/meals/1544384070.jpg
+                      matchedIngredients:
+                      - egg
+                      missingIngredients:
+                      - peanut butter
+                      - sugar
+                      ingredientUsageRate: 50
+                    meta:
+                      page: 1
+                      limit: 1
+                      total: 2
+                      totalPages: 2
+                noMatch:
+                  summary: 一致する食材がない場合
+                  value: {data: [], meta: {page: 1, limit: 20, total: 0, totalPages: 0}}
+        '400':
+          description: 食材未指定、パラメーターの値またはクエリの形式が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: '食材を1個以上指定してください'}
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/recipes/stats:
+    get:
+      operationId: getRecipeStats
+      summary: レシピ集計
+      description: |
+        食材指定を省略すると全レシピの集計を返し、絞り込みパラメータは検証・適用されません。
+        例: `GET /api/v1/recipes/stats`
+        食材を指定すると、全レシピの集計に加えて、食材が1種類以上一致し、指定した両方の絞り込み条件を満たすレシピの内訳を返します。
+        例: `GET /api/v1/recipes/stats?ingredients=egg&ingredients=onion`
+        絞り込み例: `GET /api/v1/recipes/stats?ingredients=egg&ingredients=onion&maxMissing=2&minIngredientUsageRate=50`
+        `matchedRecipes` と内訳は絞り込み後の全件が対象です。`sort`・`page`・`limit` は参照しません。
+        一致が0件でも 200 を返し、`matchedRecipes` は0、2つの一致内訳は空のオブジェクトです。
+        カテゴリーと国・地域の空欄は `Unknown` に含めます。
+      parameters:
+        - name: ingredients
+          in: query
+          required: false
+          style: form
+          explode: true
+          description: 食材の指定は任意です。指定する場合は1〜50個で、検索と同じ入力制約です。
+          schema:
+            $ref: '#/components/schemas/IngredientsQuery'
+          example: [egg, onion]
+        - name: maxMissing
+          in: query
+          description: 食材指定時に適用。不足食材数の上限。0以上の整数を1回まで指定できます。省略時は上限なし、0なら不足なしに限定します。
+          schema:
+            type: integer
+            minimum: 0
+          example: 2
+        - name: minIngredientUsageRate
+          in: query
+          description: 食材指定時に適用。活用率の下限（以上）。0〜100の10進数を1回まで指定できます。整数部は必須で、符号・指数表記・空白は受け付けません。
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+            default: 0
+          example: 50
+      responses:
+        '200':
+          description: 全レシピ集計または全レシピ集計と一致分の内訳
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/RecipeStats'
+                  - $ref: '#/components/schemas/RecipeMatchStats'
+              examples:
+                allRecipes:
+                  summary: 食材指定なし（内訳の各マップは一部抜粋）
+                  value:
+                    totalRecipes: 793
+                    byCategory:
+                      Beef: 95
+                      Breakfast: 19
+                    byCountry:
+                      Afghanistan: 8
+                      Albania: 11
+                    byIngredient:
+                      achiote paste: 1
+                      achiote seeds: 1
+                    byIngredientCount:
+                      '10': 84
+                      '11': 80
+                matchingRecipes:
+                  summary: egg と onion を指定（全件内訳の各マップは一部抜粋）
+                  value:
+                    totalRecipes: 793
+                    byCategory:
+                      Beef: 95
+                      Breakfast: 19
+                    byCountry:
+                      Afghanistan: 8
+                      Albania: 11
+                    byIngredient:
+                      achiote paste: 1
+                      achiote seeds: 1
+                    byIngredientCount:
+                      '10': 84
+                      '11': 80
+                    matchedRecipes: 425
+                    byMissingCount:
+                      '10': 44
+                      '11': 44
+                      '12': 33
+                      '13': 30
+                      '14': 23
+                      '15': 11
+                      '16': 9
+                      '17': 5
+                      '18': 7
+                      '19': 2
+                      '2': 2
+                      '3': 4
+                      '4': 5
+                      '5': 20
+                      '6': 35
+                      '7': 42
+                      '8': 48
+                      '9': 61
+                    byIngredientUsageRate:
+                      '100': 46
+                      '50': 379
+                filteredRecipes:
+                  summary: egg と onion、不足2以下・活用率50%以上（全件内訳の各マップは一部抜粋）
+                  value:
+                    totalRecipes: 793
+                    byCategory:
+                      Beef: 95
+                      Breakfast: 19
+                    byCountry:
+                      Afghanistan: 8
+                      Albania: 11
+                    byIngredient:
+                      achiote paste: 1
+                      achiote seeds: 1
+                    byIngredientCount:
+                      '10': 84
+                      '11': 80
+                    matchedRecipes: 2
+                    byMissingCount:
+                      '2': 2
+                    byIngredientUsageRate:
+                      '50': 2
+                noMatches:
+                  summary: egg と onion、不足0で一致なし（全件内訳の各マップは一部抜粋）
+                  value:
+                    totalRecipes: 793
+                    byCategory:
+                      Beef: 95
+                      Breakfast: 19
+                    byCountry:
+                      Afghanistan: 8
+                      Albania: 11
+                    byIngredient:
+                      achiote paste: 1
+                      achiote seeds: 1
+                    byIngredientCount:
+                      '10': 84
+                      '11': 80
+                    matchedRecipes: 0
+                    byMissingCount: {}
+                    byIngredientUsageRate: {}
+        '400':
+          description: クエリの形式、または食材指定時の食材・絞り込み条件が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                emptyIngredient:
+                  summary: ingredients=
+                  value: {error: '空の食材名は指定できません'}
+                invalidMaxMissing:
+                  summary: ingredients=egg と maxMissing=-1
+                  value: {error: '不足食材数は0以上の整数で指定してください。'}
+                invalidUsageRate:
+                  summary: ingredients=egg と minIngredientUsageRate=101
+                  value: {error: '食材活用率は0〜100の数値で指定してください。'}
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
+components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: 1始まりのページ番号。指定は1回までです。
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+    Limit:
+      name: limit
+      in: query
+      description: 1ページあたりの最大件数。指定は1回までです。
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+      example: 1
+  responses:
+    MethodNotAllowed:
+      description: GET以外のメソッドを送信した
+      headers:
+        Allow:
+          schema: {type: string, enum: [GET]}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: 'GET を使用してください'}
+  schemas:
+    IngredientsQuery:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items: {type: string, minLength: 1}
+    RecipeCard:
+      type: object
+      required: [id, name, category, country, imageUrl]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        category: {type: string}
+        country: {type: string}
+        imageUrl: {type: string}
+    RecipeDetail:
+      allOf:
+        - $ref: '#/components/schemas/RecipeCard'
+        - type: object
+          required: [ingredients, ingredientDetails, instructions]
+          properties:
+            ingredients:
+              type: array
+              items: {type: string}
+            ingredientDetails:
+              type: array
+              items:
+                $ref: '#/components/schemas/IngredientDetail'
+            instructions: {type: string}
+    IngredientDetail:
+      type: object
+      required: [name, amount]
+      properties:
+        name: {type: string}
+        amount: {type: string}
+    PageMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1}
+        total:
+          type: integer
+          minimum: 0
+          description: ページ切り出し前の件数。検索では絞り込み後の値です。
+        totalPages: {type: integer, minimum: 0, description: '0件の場合は0'}
+    RecipeList:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeCard'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    SearchResult:
+      allOf:
+        - $ref: '#/components/schemas/RecipeCard'
+        - type: object
+          required: [matchedIngredients, missingIngredients, ingredientUsageRate]
+          properties:
+            matchedIngredients:
+              type: array
+              description: 正規化済みの一致食材。文字列の昇順です。
+              items: {type: string}
+            missingIngredients:
+              type: array
+              description: 正規化済みの不足食材。文字列の昇順です。
+              items: {type: string}
+            ingredientUsageRate: {type: number, format: double, minimum: 0, maximum: 100}
+    SearchResults:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchResult'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+    RecipeStats:
+      allOf:
+        - $ref: '#/components/schemas/BaseStats'
+        - type: object
+          description: 食材指定なしの集計です。
+          not:
+            required: [matchedRecipes]
+    BaseStats:
+      type: object
+      required: [totalRecipes, byCategory, byCountry, byIngredient, byIngredientCount]
+      properties:
+        totalRecipes: {type: integer, minimum: 0}
+        byCategory:
+          description: カテゴリー名ごとのレシピ件数。
+          allOf:
+            - $ref: '#/components/schemas/CountMap'
+        byCountry:
+          description: 国・地域名ごとのレシピ件数。
+          allOf:
+            - $ref: '#/components/schemas/CountMap'
+        byIngredient:
+          description: 正規化した食材名ごとのレシピ件数。同じ食材がレシピ内に複数回あっても1件です。
+          allOf:
+            - $ref: '#/components/schemas/CountMap'
+        byIngredientCount:
+          description: 必要食材の種類数ごとのレシピ件数。キーは整数を文字列化した値です。
+          allOf:
+            - $ref: '#/components/schemas/CountMap'
+    RecipeMatchStats:
+      allOf:
+        - $ref: '#/components/schemas/BaseStats'
+        - type: object
+          required: [matchedRecipes, byMissingCount, byIngredientUsageRate]
+          properties:
+            matchedRecipes: {type: integer, minimum: 0}
+            byMissingCount:
+              description: 不足食材数ごとの一致レシピ件数。キーは整数を文字列化した値です。
+              allOf:
+                - $ref: '#/components/schemas/CountMap'
+            byIngredientUsageRate:
+              description: 活用率ごとの一致レシピ件数。キーは小数第2位までに丸めた百分率を、末尾の不要なゼロを除いて文字列化した値です。
+              allOf:
+                - $ref: '#/components/schemas/CountMap'
+    CountMap:
+      type: object
+      additionalProperties: {type: integer, minimum: 0}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
