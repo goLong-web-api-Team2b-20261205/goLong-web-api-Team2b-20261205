@@ -1,6 +1,7 @@
 # 食材の余り物からレシピ検索できるWeb API
 
-手持ちの食材から作れるレシピを検索できる Web アプリケーションです。  
+手持ちの食材を1種類以上使うレシピを検索し、一致食材・不足食材を確認できる Web アプリケーションです。
+
 データベースは使用せず、事前に取得した 793 件のレシピデータ（`data/recipes.json`）を Go サーバー起動時にメモリへ読み込んで提供します。
 
 ## 主な機能
@@ -10,7 +11,7 @@
 - 手持ちの食材によるレシピ検索（一致・不足食材、食材活用率、絞り込み、ソート、ページネーション）
 - レシピ集計（全件集計、検索条件に連動した不足食材数・食材活用率別の内訳）
 - Web 画面での検索操作（日本語・英語の食材入力、曖昧な食材名の候補提示、詳細モーダル、集計内訳表示）
-- API ドキュメント（Swagger UI / `static/docs.html`）
+- API ドキュメント（Swagger UI / PR #31 取り込み後に利用可能）
 
 ## 動作環境・インストール
 
@@ -28,10 +29,14 @@ go version
 
 ## リポジトリの取得
 
+PR #37 のレビュー中は、静的配信を追加したブランチを取得します。
+
 ```bash
-git clone https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205.git
+git clone --branch feature/static-serving-readme https://github.com/goLong-web-api-Team2b-20261205/goLong-web-api-Team2b-20261205.git
 cd goLong-web-api-Team2b-20261205
 ```
+
+提出時は、PR #37 が取り込まれた `develop` を取得して同じ起動手順を使います。
 
 ## 起動方法（実行・コンパイル）
 
@@ -69,20 +74,22 @@ go build -o recipe-api .
 | 用途 | URL |
 |---|---|
 | デモ画面（検索 UI） | http://localhost:8080/ |
-| API ドキュメント（Swagger UI） | http://localhost:8080/docs.html |
+| API ドキュメント（PR #31 取り込み後） | http://localhost:8080/docs.html |
 | レシピ一覧 API | http://localhost:8080/api/v1/recipes |
-| レシピ詳細 API | http://localhost:8080/api/v1/recipes/{id} |
+| レシピ詳細 API | http://localhost:8080/api/v1/recipes/53439 （Arepa） |
 | レシピ検索 API | http://localhost:8080/api/v1/recipes/search?ingredients=egg&ingredients=onion |
 | レシピ集計 API | http://localhost:8080/api/v1/recipes/stats |
 
 ### ブラウザからの通信方法・注意点
 
-- **同一オリジン配信（既定）**: Go サーバーが `static/`（画面・Swagger UI）と `/api/v1/...`（API）を同じ `http://localhost:8080` から配信します。`static/script.js` の `API_CONFIG.baseUrl` は空文字（`""`）のまま動作します。
+- **同一オリジン配信（既定）**: Go サーバーが `static/` のファイルと `/api/v1/...`（API）を同じ `http://localhost:8080` から配信します。`static/script.js` の `API_CONFIG.baseUrl` は空文字（`""`）のまま動作します。
 - **直接ファイルを開かない**: `static/index.html` や `static/docs.html` をエクスプローラー等から `file://` で直接開くと、ブラウザの同一オリジンポリシーにより API や `openapi.yaml` の読み込みがブロックされます。必ず起動した Go サーバー経由でアクセスしてください。
-- **別オリジンから API を呼ぶ場合**: API レスポンスには `Access-Control-Allow-Origin: *` が付与されています。画面を別サーバーで配信する場合は `static/script.js` の `API_CONFIG.baseUrl` に `http://localhost:8080` を指定し、Swagger UI では画面上部の `Servers` から `http://localhost:8080` を選択してください。
-- **未定義の `/api/...` パス**: JSON 形式で `404`（`{"error":"エンドポイントが見つかりません"}`）を返します。
+- **別オリジンから API を呼ぶ場合**: API レスポンスには `Access-Control-Allow-Origin: *` が付与されています。画面を別サーバーで配信する場合は `static/script.js` の `API_CONFIG.baseUrl` に `http://localhost:8080` を指定し、PR #31 取り込み後の Swagger UI では画面上部の `Servers` から `http://localhost:8080` を選択してください。
+- **404 の例**: 未定義のAPIパス `/api/v1/unknown` は `{"error":"エンドポイントが見つかりません"}`、存在しないレシピ ID を指定した `/api/v1/recipes/does-not-exist` は `{"error":"レシピが見つかりません"}` を返します。
 
 ## API ドキュメント（Swagger UI）の閲覧
+
+以下の手順は、静的配信（PR #37）と Swagger UI・OpenAPI 定義（PR #31）が同じブランチに揃ってから利用できます。PR #37 単体の `/docs.html` にはひな形が表示されます。
 
 1. `go run .`（またはビルド済みバイナリ）でサーバーを起動します。
 2. ブラウザで http://localhost:8080/docs.html を開きます。
@@ -112,11 +119,11 @@ node --test tests/recipe-detail.test.mjs tests/recipe-labels.test.mjs tests/reci
 - `stats_handler.go`: レシピ集計 API
 - `pagination.go`: 共通ページネーション
 - `data/recipes.json`: レシピデータ（793 件）
-- `static/`: Web 画面（`index.html`, `script.js`, `style.css` 等）および API ドキュメント（`docs.html` 等）
+- `static/`: Web 画面（`index.html`, `script.js`, `style.css` 等）および API ドキュメントの配置先
 
 ## データ・画像の出典および利用条件
 
-本アプリのレシピデータ（`data/recipes.json` の 793 件）およびレシピ画像 URL は、**[TheMealDB](https://www.themealdb.com/)** の公式 API から事前に取得したデータを使用しています。画像自体はリポジトリに含めず、外部 URL を参照しています。
+本アプリのレシピデータ（`data/recipes.json` の 793 件）およびレシピ画像 URL は、**[TheMealDB](https://www.themealdb.com/)** の公式 API から事前に取得したデータを使用しています。画像自体はリポジトリに含めず、外部 URL を参照しています。第三者が権利を持つコンテンツの利用には、権利者の許可または法的根拠が必要です。
 
 TheMealDB の利用規約・API ドキュメント（https://www.themealdb.com/terms_of_use.php / https://www.themealdb.com/api.php）に基づき、以下の点に留意しています。
 
