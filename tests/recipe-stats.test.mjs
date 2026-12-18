@@ -12,6 +12,10 @@ class Element extends EventTarget {
   value = "";
   append(...items) { this.children.push(...items); }
   replaceChildren(...items) { this.children = items; }
+  set textContent(value) { this.replaceChildren(value); }
+  get textContent() {
+    return this.children.map(item => typeof item === "string" ? item : item.textContent).join("");
+  }
   set innerHTML(value) { this.replaceChildren(); this.html = value; }
   before(item) { this.previous = item; }
   setAttribute(key, value) { this[key] = value; }
@@ -66,7 +70,7 @@ test("食材検索と集計結果の連携", async (t) => {
     const meta = { page, limit: 4, total, totalPages: Math.ceil(total / 4) };
     const card = { name: "Omelette", ingredientUsageRate: 100,
       matchedIngredients: ["egg"], missingIngredients: [] };
-    return Response.json({ data: total ? [card] : [], meta });
+    return Response.json({ data: total ? Array(meta.limit).fill(card) : [], meta });
   });
   await import("../static/script.js");
   await initial.promise;
@@ -95,6 +99,7 @@ test("食材検索と集計結果の連携", async (t) => {
 
   await t.test("初期一覧は集計せず、検索時に英語の食材だけを送り内訳を表示する", async () => {
     assert.ok(panel.hidden);
+    assert.equal(get("resultCount").textContent, "全12件中 1〜4件目を表示");
     assert.equal(requests.length, 0);
     for (const name of ["卵", "tomato", "onion"]) add(name);
     await search();
@@ -102,6 +107,10 @@ test("食材検索と集計結果の連携", async (t) => {
       ["ingredients", "egg"], ["ingredients", "tomato"], ["ingredients", "onion"],
     ]);
     assert.equal(panel.hidden, false);
+    assert.equal(get("resultCount").textContent, "検索した食材：卵、トマト、玉ねぎ");
+    const names = get("resultCount").children[1];
+    assert.equal(names.className, "searched-ingredients");
+    assert.equal(names.textContent, "卵、トマト、玉ねぎ");
     const [visual, card] = get("results").children[0].children[0].children;
     assert.equal(visual.children.at(-1).textContent, "1種類の食材が一致");
     assert.equal(card.children.find(el => el.className === "match-line").children[0].textContent, "食材活用率");
@@ -113,14 +122,14 @@ test("食材検索と集計結果の連携", async (t) => {
     assert.deepEqual(rows[1], ["100%", "3件", "66.7%", "4件", "33.3%", "5件"]);
   });
 
-  await t.test("ソートとページ変更では取得済みの内訳と検索APIの件数を維持する", async () => {
+  await t.test("並べ替えやページ移動後も検索した食材と取得済みの内訳を維持する", async () => {
     get("sortSelect").dispatchEvent(new Event("change"));
     await setImmediate();
     get("nextPageBtn").click();
     await setImmediate();
     assert.equal(requests.length, 1);
     assert.equal(total(), "全12件");
-    assert.equal(get("resultCount").textContent, "全12件中 5件目を表示 ｜ 卵、トマト、玉ねぎ");
+    assert.equal(get("resultCount").textContent, "検索した食材：卵、トマト、玉ねぎ");
     assert.equal(get("pageLabel").textContent, "2 / 3 ページ");
   });
 
@@ -149,7 +158,7 @@ test("食材検索と集計結果の連携", async (t) => {
     await change("maxMissing", "0");
     checkParams({ maxMissing: "0" });
     assert.equal(total(), "全0件");
-    assert.equal(get("resultCount").textContent, "全0件 ｜ 卵、トマト、玉ねぎ");
+    assert.equal(get("resultCount").textContent, "検索した食材：卵、トマト、玉ねぎ");
     assert.match(get("results").html, /条件に合うレシピがありません/);
     assert.match(body.children[0], /現在の検索条件/);
     await change("minIngredientUsageRate", "33.3");
@@ -185,6 +194,7 @@ test("食材検索と集計結果の連携", async (t) => {
     get("allBtn").click();
     await setImmediate();
     assert.ok(panel.hidden);
+    assert.equal(get("resultCount").textContent, "全12件中 1〜4件目を表示");
   });
 
   await t.test("APIの入力エラーは案内を残し、通信失敗も日本語で表示する", async () => {

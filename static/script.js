@@ -292,11 +292,16 @@ function renderResults(list, mode) {
 function renderPagination(meta, count) {
   currentPage = meta.page;
   totalPages = meta.totalPages;
-  const start = (meta.page - 1) * meta.limit + 1;
-  const range = count > 1 ? `${start}〜${start + count - 1}` : start;
-  const countText = count ? `全${meta.total}件中 ${range}件目を表示` : `全${meta.total}件`;
-  const names = submittedQuery.ingredients?.map(ingredientLabel).join("、");
-  dom.resultCount.textContent = names ? `${countText} ｜ ${names}` : countText;
+  if (submittedQuery.mode === "search") {
+    const names = document.createElement("strong");
+    names.className = "searched-ingredients";
+    names.textContent = submittedQuery.ingredients.map(ingredientLabel).join("、");
+    dom.resultCount.replaceChildren("検索した食材：", names);
+  } else {
+    const start = (meta.page - 1) * meta.limit + 1;
+    const range = count > 1 ? `${start}〜${start + count - 1}` : start;
+    dom.resultCount.textContent = count ? `全${meta.total}件中 ${range}件目を表示` : `全${meta.total}件`;
+  }
   showPagination(totalPages > 1);
   dom.pageLabel.textContent = totalPages ? `${currentPage} / ${totalPages} ページ` : "";
   dom.prevPageBtn.disabled = currentPage <= 1;

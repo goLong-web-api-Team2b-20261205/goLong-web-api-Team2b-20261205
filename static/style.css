@@ -285,6 +285,19 @@ h1 {
   font-size: 12px;
 }
 
+.searched-ingredients {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--green-soft);
+  color: var(--green-dark);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .sort-label {
   color: var(--muted);
   font-size: 11px;
