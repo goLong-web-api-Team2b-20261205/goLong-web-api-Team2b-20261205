@@ -51,6 +51,16 @@
 
 ## 検索仕様
 
+### 食材の入力と選択
+
+「たま」と入力して日本語の変換を確定すると、約0.3秒後に「卵」「玉ねぎ」「タマリンドペースト」などの候補が表示されます。追加済みの食材を除き、最大4件まで表示します。
+
+- 候補をクリックするか、上下キーで選んで Enter を押すと追加できます。Esc で候補だけを閉じられます。
+- 「卵」「米」「塩」などは、1文字でも「追加」ボタンまたは Enter で直接追加できます。
+- 「候補なし」は追加できる候補がない状態です。通信エラーの場合も手入力は引き続き使えます。
+
+### レシピの検索条件
+
 1. 画面では食材を1品ずつ追加します。辞書にある日本語は英語名に変換し、未登録の日本語は英語での入力を案内します。
 2. API は前後の空白を除き、小文字に統一します。対応表にある複数形を単数形に変換し、重複を除きます。例えば `Egg` と `eggs` は1種類です。
 3. 一致食材が1種類以上のレシピを選び、活用率と不足食材数で絞り込みます。並べ替えた後で、指定ページの結果を返します。
@@ -191,7 +201,7 @@ go vet ./...
 ### JavaScript（フロントエンドのロジック・連携テスト）
 
 ```bash
-node --test tests/recipe-detail.test.mjs tests/recipe-labels.test.mjs tests/recipe-stats.test.mjs
+node --test tests/ingredient-suggestions.test.mjs tests/recipe-detail.test.mjs tests/recipe-labels.test.mjs tests/recipe-stats.test.mjs
 ```
 
 ## 設計資料・主なファイル
@@ -203,6 +213,7 @@ node --test tests/recipe-detail.test.mjs tests/recipe-labels.test.mjs tests/reci
 - `search.go` / `search_handler.go`: 食材正規化、検索・絞り込み・ソート、検索 API
 - `stats_handler.go`: レシピ集計 API
 - `ingredient.go` / `ingredient_handler.go`: 食材候補の前方一致検索と候補取得 API
+- `static/ingredient-suggestions.js`: 食材候補の取得タイミング、表示、選択操作
 - `static/ingredients.json`: Go と JavaScript が共有する食材辞書。変更後は Go サーバーを再起動し、画面を再読み込みしてください。
 - `pagination.go`: 共通ページネーション
 - `data/recipes.json`: レシピデータ（793 件）
