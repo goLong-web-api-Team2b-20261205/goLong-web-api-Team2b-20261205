@@ -1,9 +1,12 @@
+import { setupIngredientSuggestions } from "./ingredient-suggestions.js";
+
 const API_CONFIG = {
   // 別オリジンで配信する場合は、ブラウザから到達できるAPIのURLを指定します。
   baseUrl: "",
   listPath: "/api/v1/recipes",
   searchPath: "/api/v1/recipes/search",
   statsPath: "/api/v1/recipes/stats",
+  suggestionsPath: "/api/v1/ingredients/suggestions",
   pageSize: 4,
 };
 
@@ -117,6 +120,7 @@ function renderChips() {
 //注：入力欄や候補ボタン（Egg / onion など）から食材を追加します
 function addIngredient(rawValue) {
   if (!resolveIngredientInput) return;
+  closeSuggestions();
   const resolved = resolveIngredientInput(rawValue);
   if (resolved.kind === "empty") return;
   if (resolved.kind === "ambiguous") {
@@ -457,13 +461,20 @@ function searchFromFirstPage(ingredients) {
   });
 }
 
-dom.addBtn.addEventListener("click", () => addIngredient(dom.input.value));
-dom.input.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.isComposing) {
-    event.preventDefault();
-    addIngredient(dom.input.value);
-  }
+const closeSuggestions = setupIngredientSuggestions({
+  input: dom.input,
+  list: document.getElementById("ingredientSuggestions"),
+  status: document.getElementById("suggestionStatus"),
+  selectedIngredients,
+  addIngredient,
+  fetchSuggestions(query, signal) {
+    const url = new URL(API_CONFIG.suggestionsPath, API_CONFIG.baseUrl || window.location.origin);
+    url.searchParams.set("q", query);
+    return fetchJSON(url, signal);
+  },
 });
+
+dom.addBtn.addEventListener("click", () => addIngredient(dom.input.value));
 dom.quickList.addEventListener("click", (event) => {
   const btn = event.target.closest("button[data-name]");
   if (btn) {
