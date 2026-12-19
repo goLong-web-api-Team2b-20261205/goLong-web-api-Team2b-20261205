@@ -20,7 +20,7 @@ func TestRecipeDetail(t *testing.T) {
 		Instructions:      "野菜を切る。\nフライパンで炒める。",
 		ImageURL:          "https://example.com/recipes/42.jpg",
 	}
-	handler := recipeRoutes([]Recipe{{ID: "41"}, recipe})
+	handler := recipeRoutes([]Recipe{{ID: "41"}, recipe}, nil)
 
 	t.Run("指定したレシピの詳細を返す", func(t *testing.T) {
 		response := httptest.NewRecorder()
@@ -75,7 +75,7 @@ func TestRecipeDetail(t *testing.T) {
 }
 
 func TestStaticFileServing(t *testing.T) {
-	handler := recipeRoutes(nil)
+	handler := recipeRoutes(nil, nil)
 
 	t.Run("ルートでindex.htmlを返す", func(t *testing.T) {
 		response := httptest.NewRecorder()

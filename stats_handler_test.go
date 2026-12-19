@@ -49,7 +49,7 @@ func TestRecipeStats(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/recipes/stats", nil)
-			recipeRoutes(tc.recipes).ServeHTTP(response, request)
+			recipeRoutes(tc.recipes, nil).ServeHTTP(response, request)
 
 			if response.Code != http.StatusOK {
 				t.Fatalf("ステータス = %d、本文 = %s", response.Code, response.Body)
@@ -80,7 +80,7 @@ func TestRecipeStatsWithIngredients(t *testing.T) {
 		{Ingredients: []string{"egg", "onion", " "}},
 		{Ingredients: []string{"Eggs", "salt", "salt"}},
 		{Ingredients: []string{"milk"}},
-	})
+	}, nil)
 	cases := []struct {
 		name  string
 		query string
@@ -149,7 +149,7 @@ func TestRecipeStatsMatchesFilteredSearch(t *testing.T) {
 		{Ingredients: []string{"egg", "onion", "salt"}},
 		{Ingredients: []string{"egg", "onion", "salt", "milk"}},
 		{Ingredients: []string{"onion"}},
-	})
+	}, nil)
 	query := "?ingredients=egg&ingredients=onion&maxMissing=1&minIngredientUsageRate=100"
 	get := func(path string, target any) {
 		t.Helper()
@@ -173,7 +173,7 @@ func TestRecipeStatsMatchesFilteredSearch(t *testing.T) {
 }
 
 func TestRecipeStatsInvalidQuery(t *testing.T) {
-	handler := recipeRoutes(nil)
+	handler := recipeRoutes(nil, nil)
 	for _, query := range []string{
 		"ingredients=",
 		"ingredients=egg&ingredients=%20",
@@ -199,7 +199,7 @@ func TestRecipeStatsInvalidQuery(t *testing.T) {
 func TestRecipeStatsMethodNotAllowed(t *testing.T) {
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/recipes/stats", nil)
-	recipeRoutes(nil).ServeHTTP(response, request)
+	recipeRoutes(nil, nil).ServeHTTP(response, request)
 
 	if response.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("ステータス = %d、本文 = %s", response.Code, response.Body)
