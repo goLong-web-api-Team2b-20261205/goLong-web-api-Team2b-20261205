@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ingredientEntries } from "../static/recipe-ingredient-data.js";
+import ingredients from "../static/ingredients.json" with { type: "json" };
 import { ingredientLabel, resolveIngredientInput } from "../static/recipe-labels.js";
 
 const goSource = readFileSync(new URL("../search.go", import.meta.url), "utf8");
@@ -19,7 +19,7 @@ const sourceKeys = new Set(recipes.flatMap(({ ingredients }) => ingredients.map(
 
 test("登録キーは実データに存在し、英語・日本語から同じキーを引ける", () => {
   const keys = new Set();
-  for (const [key, [label, ...aliases]] of ingredientEntries) {
+  for (const { key, name: label, aliases } of ingredients) {
     assert.ok(sourceKeys.has(key), `実データにないキー: ${key}`);
     assert.ok(!keys.has(key), `重複キー: ${key}`);
     assert.ok(label.trim(), `空の訳語: ${key}`);
