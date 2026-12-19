@@ -188,9 +188,14 @@ h1 {
     linear-gradient(var(--green), var(--green)) center / 2px 100% no-repeat;
 }
 
-.ingredient-suggestions li:hover {
+.ingredient-suggestions li:hover,
+.ingredient-suggestions li[aria-selected="true"] {
   background: var(--green-soft);
   color: var(--green-dark);
+}
+
+.ingredient-suggestions li[aria-selected="true"] {
+  box-shadow: inset 0 0 0 2px var(--green);
 }
 
 .ingredient-input {

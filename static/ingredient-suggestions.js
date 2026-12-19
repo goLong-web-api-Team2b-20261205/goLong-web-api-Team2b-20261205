@@ -7,10 +7,13 @@ export function setupIngredientSuggestions({
   let timer;
   let request;
   let composing = false;
+  let activeIndex = -1;
 
   function close() {
     clearTimeout(timer);
     request?.abort();
+    activeIndex = -1;
+    input.removeAttribute("aria-activedescendant");
     list.replaceChildren();
     list.hidden = true;
     input.setAttribute("aria-expanded", "false");
@@ -24,7 +27,9 @@ export function setupIngredientSuggestions({
       if (seen.has(key)) continue;
       seen.add(key);
       const option = document.createElement("li");
+      option.id = `ingredient-option-${list.children.length}`;
       option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", "false");
       option.textContent = name;
       // クリックより先に入力欄のblurで候補が消えるのを防ぎます。
       option.addEventListener("pointerdown", event => event.preventDefault());
@@ -38,6 +43,20 @@ export function setupIngredientSuggestions({
     }
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
+  }
+
+  function moveSelection(direction) {
+    const options = list.children;
+    if (activeIndex >= 0) options[activeIndex].setAttribute("aria-selected", "false");
+    if (activeIndex < 0) {
+      activeIndex = direction > 0 ? 0 : options.length - 1;
+    } else {
+      activeIndex = (activeIndex + direction + options.length) % options.length;
+    }
+    const active = options[activeIndex];
+    active.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", active.id);
+    active.scrollIntoView({ block: "nearest" });
   }
 
   async function load(query) {
@@ -73,11 +92,17 @@ export function setupIngredientSuggestions({
   input.addEventListener("focus", schedule);
   input.addEventListener("blur", close);
   input.addEventListener("keydown", event => {
+    // 変換確定時に isComposing が先に false になる環境も考慮します。
     if (composing || event.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape") close();
-    if (event.key === "Enter") {
+    if (event.key === "Escape") {
+      close();
+    } else if (!list.hidden && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
-      addIngredient(input.value);
+      moveSelection(event.key === "ArrowDown" ? 1 : -1);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (activeIndex >= 0) list.children[activeIndex].click();
+      else addIngredient(input.value);
     }
   });
 
