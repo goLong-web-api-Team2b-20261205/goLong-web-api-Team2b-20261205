@@ -257,7 +257,7 @@ func TestSearchAPI(t *testing.T) {
 			if tc.emptyRecipes {
 				recipes = nil
 			}
-			w := callSearch(recipeRoutes(recipes), http.MethodGet, tc.query)
+			w := callSearch(recipeRoutes(recipes, nil), http.MethodGet, tc.query)
 			if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/json" {
 				t.Fatalf("status = %d, headers = %v, body = %s", w.Code, w.Header(), w.Body)
 			}
@@ -273,7 +273,7 @@ func TestSearchAPI(t *testing.T) {
 }
 
 func TestSearchAPIEquivalentQueries(t *testing.T) {
-	handler := recipeRoutes(searchRecipeFixtures())
+	handler := recipeRoutes(searchRecipeFixtures(), nil)
 	readResponse := func(t *testing.T, query string) map[string]any {
 		t.Helper()
 		w := callSearch(handler, http.MethodGet, query)
@@ -306,7 +306,7 @@ func TestSearchAPIJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := callSearch(recipeRoutes(recipes), http.MethodGet, searchQuery)
+	w := callSearch(recipeRoutes(recipes, nil), http.MethodGet, searchQuery)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body)
 	}
@@ -378,7 +378,7 @@ func TestSearchAPIErrors(t *testing.T) {
 		{"GET", searchQuery + "&maxMissing=-1&minIngredientUsageRate=150", missingInvalid, 400},
 	} {
 		t.Run(tc.method+"/"+tc.query, func(t *testing.T) {
-			w := callSearch(recipeRoutes(searchRecipeFixtures()), tc.method, tc.query)
+			w := callSearch(recipeRoutes(searchRecipeFixtures(), nil), tc.method, tc.query)
 			if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" {
 				t.Fatalf("status = %d, headers = %v, body = %s", w.Code, w.Header(), w.Body)
 			}
@@ -399,7 +399,7 @@ func TestSearchAPIErrors(t *testing.T) {
 func TestRecipeListWithSearchRoute(t *testing.T) {
 	recipes := searchRecipeFixtures()
 	w := httptest.NewRecorder()
-	recipeRoutes(recipes).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/recipes", nil))
+	recipeRoutes(recipes, nil).ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/recipes", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body)
 	}

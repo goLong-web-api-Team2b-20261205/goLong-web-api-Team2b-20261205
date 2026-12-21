@@ -19,8 +19,9 @@ type recipeListResponse struct {
 	Meta pageMeta     `json:"meta"`
 }
 
-func recipeRoutes(recipes []Recipe) http.Handler {
+func recipeRoutes(recipes []Recipe, ingredients []Ingredient) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v1/ingredients/suggestions", ingredientSuggestionsHandler(ingredients))
 	mux.HandleFunc("/api/v1/recipes/stats", recipeStatsHandler(recipes))
 	mux.HandleFunc("/api/v1/recipes/search", func(w http.ResponseWriter, r *http.Request) {
 		handleSearch(w, r, recipes)

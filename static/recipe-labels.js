@@ -1,6 +1,6 @@
-import { ingredientEntries } from "./recipe-ingredient-data.js";
+import ingredients from "./ingredients.json" with { type: "json" };
 
-const ingredientLabels = new Map(ingredientEntries);
+const ingredientLabels = new Map(ingredients.map(({ key, name }) => [key, name]));
 
 // 既存APIの8組を、画面上の同一食材の判定にも使います。
 const englishAliases = new Map([
@@ -21,9 +21,9 @@ function japaneseAliasKey(value) {
 }
 
 const japaneseAliases = new Map();
-for (const [key, names] of ingredientLabels) {
-  for (const name of names) {
-    const alias = japaneseAliasKey(name);
+for (const { key, name, aliases } of ingredients) {
+  for (const value of [name, ...aliases]) {
+    const alias = japaneseAliasKey(value);
     if (!japaneseAliases.has(alias)) japaneseAliases.set(alias, new Set());
     japaneseAliases.get(alias).add(key);
   }
@@ -31,7 +31,7 @@ for (const [key, names] of ingredientLabels) {
 
 export function ingredientLabel(key) {
   const lower = key.trim().toLowerCase();
-  return ingredientLabels.get(englishAliases.get(lower) ?? lower)?.[0] ?? key;
+  return ingredientLabels.get(englishAliases.get(lower) ?? lower) ?? key;
 }
 
 export function resolveIngredientInput(raw) {

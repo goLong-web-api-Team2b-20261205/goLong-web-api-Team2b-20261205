@@ -3,7 +3,7 @@ info:
   title: レシピAPI
   version: '1.0.0'
   description: |
-    レシピの一覧・詳細・食材検索・集計を取得できます。
+    レシピの一覧・詳細・食材検索・集計と、入力中の食材候補を取得できます。
     APIとこのページを同じサーバーから配信する場合は「同じサーバー」を選びます。
     別々に配信する場合は、起動中のローカルGo APIを選びます。
     画像URLは文字列として返ります。画像を開くには外部サイトへの接続が必要です。
@@ -363,6 +363,49 @@ paths:
                   value: {error: '食材活用率は0〜100の数値で指定してください。'}
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
+  /api/v1/ingredients/suggestions:
+    get:
+      operationId: suggestIngredients
+      summary: 食材名の入力候補
+      description: |
+        日本語名・別名・英語キーと登録済みの英語複数形を前方一致で検索します。
+        ひらがなと全角カタカナ、英字の大文字と小文字を区別しません。
+        一致した語が短い順、同じ長さなら辞書の掲載順です。
+        同じ英語キーは1回だけ返します。追加済みの食材の除外と表示件数の制限は呼び出し側で行います。
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 前後の空白を除いて2文字以上の検索語を1つ指定します。
+          schema: {type: string, minLength: 2}
+          example: たま
+      responses:
+        '200':
+          description: 該当する食材の全候補。該当しない場合は空配列を返します。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngredientSuggestions'
+              examples:
+                matches:
+                  summary: たま
+                  value:
+                    suggestions:
+                      - {name: 卵, key: egg}
+                      - {name: 玉ねぎ, key: onion}
+                      - {name: タマリンドペースト, key: tamarind paste}
+                noMatches:
+                  summary: 該当なし
+                  value: {suggestions: []}
+        '400':
+          description: q の未指定、重複、文字数不足、またはクエリの形式が不正
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: '食材名を2文字以上入力してください。'}
+        '405':
+          $ref: '#/components/responses/MethodNotAllowed'
 components:
   parameters:
     Page:
@@ -395,6 +438,18 @@ components:
             $ref: '#/components/schemas/Error'
           example: {error: 'GET を使用してください'}
   schemas:
+    IngredientSuggestions:
+      type: object
+      required: [suggestions]
+      properties:
+        suggestions:
+          type: array
+          items:
+            type: object
+            required: [name, key]
+            properties:
+              name: {type: string, description: 表示用の日本語名}
+              key: {type: string, description: レシピ検索に渡す英語キー}
     IngredientsQuery:
       type: array
       minItems: 1

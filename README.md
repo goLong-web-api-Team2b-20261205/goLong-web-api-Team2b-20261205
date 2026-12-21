@@ -72,8 +72,29 @@
 | GET | `/api/v1/recipes/{id}` | 指定した料理の材料・分量・作り方 |
 | GET | `/api/v1/recipes/search` | 一致・不足食材と食材活用率を含む検索結果 |
 | GET | `/api/v1/recipes/stats` | 全件集計。食材指定時は絞り込み後の内訳も返します。 |
+| GET | `/api/v1/ingredients/suggestions` | 入力した文字で始まる食材の日本語名と英語キー |
 
 検索 API には英語の食材名を1〜50個指定します。複数の場合は `?ingredients=egg&ingredients=onion` のようにキーを繰り返します。
+
+### 食材候補 API
+
+`q` に前後の空白を除いて2文字以上の検索語を1つ指定します。起動後に次のコマンドで確認できます。
+
+```bash
+curl -G --data-urlencode 'q=たま' http://localhost:8080/api/v1/ingredients/suggestions
+```
+
+```json
+{
+  "suggestions": [
+    {"name": "卵", "key": "egg"},
+    {"name": "玉ねぎ", "key": "onion"},
+    {"name": "タマリンドペースト", "key": "tamarind paste"}
+  ]
+}
+```
+
+日本語名・別名・英語キーを前方一致で検索し、同じ英語キーの候補は1件にまとめます。該当なしは HTTP 200 と `{"suggestions":[]}`、検索語の未指定・重複・文字数不足は HTTP 400 です。1文字の食材は従来どおり画面で直接追加できます。
 
 ## 動作環境・インストール
 
@@ -139,6 +160,7 @@ go build -o recipe-api .
 | レシピ詳細 API | http://localhost:8080/api/v1/recipes/53439 （Arepa） |
 | レシピ検索 API | http://localhost:8080/api/v1/recipes/search?ingredients=egg&ingredients=onion |
 | レシピ集計 API | http://localhost:8080/api/v1/recipes/stats |
+| 食材候補 API | http://localhost:8080/api/v1/ingredients/suggestions?q=egg |
 
 ### ブラウザからの通信方法・注意点
 
@@ -180,6 +202,8 @@ node --test tests/recipe-detail.test.mjs tests/recipe-labels.test.mjs tests/reci
 - `handler.go`: ルーティング、一覧・詳細 API、`static/` の静的ファイル配信
 - `search.go` / `search_handler.go`: 食材正規化、検索・絞り込み・ソート、検索 API
 - `stats_handler.go`: レシピ集計 API
+- `ingredient.go` / `ingredient_handler.go`: 食材候補の前方一致検索と候補取得 API
+- `static/ingredients.json`: Go と JavaScript が共有する食材辞書。変更後は Go サーバーを再起動し、画面を再読み込みしてください。
 - `pagination.go`: 共通ページネーション
 - `data/recipes.json`: レシピデータ（793 件）
 - `static/`: Web 画面（`index.html`, `script.js`, `style.css` 等）および API ドキュメントの配置先
