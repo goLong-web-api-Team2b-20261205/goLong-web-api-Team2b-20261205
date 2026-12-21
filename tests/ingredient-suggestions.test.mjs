@@ -171,6 +171,19 @@ test("食材の入力候補と追加", async (t) => {
     assert.equal(requests.length, 0);
   });
 
+  await t.test("卵の追加後に全角ＥＧＧを入力しても候補とEnter追加の両方で重複を除く", async () => {
+    type("卵");
+    get("addBtn").click();
+    respond = () => Response.json({ suggestions: [egg] });
+    type("ＥＧＧ");
+    await tick();
+    assert.equal(requests[0].url.searchParams.get("q"), "EGG");
+    assert.deepEqual(names(), []);
+    key("Enter");
+    assert.deepEqual(added(), ["卵"]);
+    assert.equal(input.value, "");
+  });
+
   await t.test("候補なしと通信失敗を区別し、失敗時も手入力できる", async () => {
     respond = () => Response.json({ suggestions: [] });
     type("なし");

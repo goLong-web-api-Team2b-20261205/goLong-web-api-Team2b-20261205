@@ -1,3 +1,5 @@
+import { normalizeIngredientInput } from "./ingredient-input.js";
+
 const delayMs = 300;
 const maxSuggestions = 4;
 
@@ -73,7 +75,7 @@ export function setupIngredientSuggestions({
   function schedule() {
     // 次の通信を待つ間も、前の応答で候補を再表示させません。
     close();
-    const query = input.value.normalize("NFKC").trim();
+    const query = normalizeIngredientInput(input.value);
     if (Array.from(query).length < 2) return;
     timer = setTimeout(() => load(query), delayMs);
   }

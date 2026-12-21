@@ -38,7 +38,7 @@ test("登録キーは実データに存在し、英語・日本語から同じ�
 });
 
 test("日英の表記ゆれは同じチップキーになり、混在入力は種類単位で重複除去できる", () => {
-  const names = ["卵", "たまご", "タマゴ", "ﾀﾏｺﾞ", " egg ", "EGGS", "トマト", "tomato"];
+  const names = ["卵", "たまご", "タマゴ", "ﾀﾏｺﾞ", " egg ", "EGGS", "ＥＧＧ", "　Ｅｇｇｓ　", "トマト", "tomato"];
   const keys = new Set(names.map((name) => {
     const found = resolveIngredientInput(name);
     assert.equal(found.kind, "ingredient", name);
