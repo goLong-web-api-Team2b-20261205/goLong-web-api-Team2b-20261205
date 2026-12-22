@@ -1,4 +1,5 @@
 import ingredients from "./ingredients.json" with { type: "json" };
+import { normalizeIngredientInput } from "./ingredient-input.js";
 
 const ingredientLabels = new Map(ingredients.map(({ key, name }) => [key, name]));
 
@@ -14,8 +15,8 @@ const englishAliases = new Map([
   ["buns", "bun"],
 ]);
 
-function japaneseAliasKey(value) {
-  return value.normalize("NFKC").trim().replace(/[ァ-ヶ]/g, (kana) =>
+function japaneseAliasKey(normalized) {
+  return normalized.replace(/[ァ-ヶ]/g, (kana) =>
     String.fromCharCode(kana.charCodeAt(0) - 0x60)
   );
 }
@@ -23,7 +24,7 @@ function japaneseAliasKey(value) {
 const japaneseAliases = new Map();
 for (const { key, name, aliases } of ingredients) {
   for (const value of [name, ...aliases]) {
-    const alias = japaneseAliasKey(value);
+    const alias = japaneseAliasKey(normalizeIngredientInput(value));
     if (!japaneseAliases.has(alias)) japaneseAliases.set(alias, new Set());
     japaneseAliases.get(alias).add(key);
   }
@@ -35,7 +36,7 @@ export function ingredientLabel(key) {
 }
 
 export function resolveIngredientInput(raw) {
-  const value = raw.trim();
+  const value = normalizeIngredientInput(raw);
   if (!value) return { kind: "empty" };
 
   const candidates = japaneseAliases.get(japaneseAliasKey(value));
@@ -46,7 +47,7 @@ export function resolveIngredientInput(raw) {
     const [key] = candidates;
     return { kind: "ingredient", key };
   }
-  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value.normalize("NFKC"))) {
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value)) {
     return { kind: "unknownJapanese" };
   }
 

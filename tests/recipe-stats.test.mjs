@@ -101,8 +101,9 @@ test("食材検索と集計結果の連携", async (t) => {
     assert.ok(panel.hidden);
     assert.equal(get("resultCount").textContent, "全12件中 1〜4件目を表示");
     assert.equal(requests.length, 0);
-    for (const name of ["卵", "tomato", "onion"]) add(name);
+    for (const name of ["卵", "ＥＧＧ", "tomato", "onion"]) add(name);
     await search();
+    assert.deepEqual(searches[0].searchParams.getAll("ingredients"), ["egg", "tomato", "onion"]);
     assert.deepEqual([...requests[0].url.searchParams], [
       ["ingredients", "egg"], ["ingredients", "tomato"], ["ingredients", "onion"],
     ]);

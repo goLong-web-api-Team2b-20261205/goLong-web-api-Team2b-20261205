@@ -26,10 +26,14 @@
     <div class="layout">
       <aside class="panel">
         <h2 class="section-title">食材</h2>
-        <p class="section-help">使いたい食材を追加してください。複数組み合わせて検索できます。</p>
+        <p class="section-help" id="ingredientHelp">2文字以上で食材の候補が表示されます。卵や米など、1文字の食材もそのまま追加できます。</p>
         <div class="input-row">
-          <input id="ingredientInput" class="ingredient-input" type="text" placeholder="例：トマト" autocomplete="off">
+          <input id="ingredientInput" class="ingredient-input" type="text" placeholder="例：トマト" autocomplete="off"
+                 role="combobox" aria-label="追加する食材" aria-describedby="ingredientHelp"
+                 aria-autocomplete="list" aria-controls="ingredientSuggestions" aria-expanded="false">
           <button id="addBtn" class="add-btn" type="button">追加</button>
+          <ul id="ingredientSuggestions" class="ingredient-suggestions" role="listbox" aria-label="食材の候補" hidden></ul>
+          <div id="suggestionStatus" class="suggestion-status" role="status"></div>
         </div>
         <div id="chips" class="chips" aria-live="polite"></div>
 
@@ -98,9 +102,7 @@
     </div>
   </div>
 
-  <!-- 注：ファイルを直接開く場合でも動くよう type="module" を外しています -->
-  <script src="./script.js"></script>
-  <!-- <script type="module" src="./script.js"></script> -->
+  <script type="module" src="./script.js"></script>
 </body>
 </html>
 
